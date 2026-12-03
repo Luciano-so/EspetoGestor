@@ -1,0 +1,148 @@
+export type UserRole = 'admin' | 'operator';
+
+export interface AppUser {
+  id: string;
+  name: string;
+  email: string | null;
+  username: string | null;
+  role: UserRole;
+  active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ProductCategory {
+  id: string;
+  name: string;
+}
+
+export interface Product {
+  id: string;
+  name: string;
+  category_id: string | null;
+  unit: string;
+  sale_price: number;
+  cost_price: number | null;
+  current_stock: number;
+  min_stock: number;
+  track_stock: boolean;
+  active: boolean;
+  deleted_at: string | null;
+  created_at: string;
+  updated_at: string;
+  product_categories?: { name: string } | null;
+}
+
+export type ComandaStatus = 'open' | 'awaiting_payment' | 'closed' | 'cancelled';
+
+export interface Comanda {
+  id: string;
+  table_id: string;
+  status: ComandaStatus;
+  opened_by: string | null;
+  closed_by: string | null;
+  customer_name: string | null;
+  notes: string | null;
+  cancel_reason: string | null;
+  opened_at: string;
+  closed_at: string | null;
+  dining_tables?: { number: number };
+  comanda_items?: ComandaItem[];
+  app_users?: { name: string } | null;
+}
+
+export interface ComandaItem {
+  id: string;
+  comanda_id: string;
+  product_id: string;
+  product_name: string;
+  unit_price: number;
+  quantity: number;
+  total: number;
+  created_at: string;
+}
+
+export type PaymentMethod = 'cash' | 'pix' | 'card_debit' | 'card_credit';
+
+export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
+  cash: 'Dinheiro',
+  pix: 'PIX',
+  card_debit: 'Cartão de Débito',
+  card_credit: 'Cartão de Crédito',
+};
+
+export interface SalePayment {
+  method: PaymentMethod;
+  amount: number;
+}
+
+export interface Sale {
+  id: string;
+  comanda_id: string | null;
+  total: number;
+  payments: SalePayment[];
+  sold_by: string | null;
+  created_at: string;
+}
+
+export type CashSessionStatus = 'open' | 'closed';
+
+export interface CashSession {
+  id: string;
+  status: CashSessionStatus;
+  opening_amount: number;
+  closing_amount: number | null;
+  expected_amount: number | null;
+  difference: number | null;
+  total_sales_cash: number;
+  total_sales_pix: number;
+  total_sales_card_debit: number;
+  total_sales_card_credit: number;
+  total_entries: number;
+  total_withdrawals: number;
+  total_expenses: number;
+  opened_by: string | null;
+  closed_by: string | null;
+  opened_at: string;
+  closed_at: string | null;
+}
+
+export type CashMovementType =
+  | 'sale_cash'
+  | 'sale_pix'
+  | 'sale_card_debit'
+  | 'sale_card_credit'
+  | 'entry'
+  | 'withdrawal'
+  | 'expense';
+
+export interface CashMovement {
+  id: string;
+  session_id: string;
+  type: CashMovementType;
+  description: string;
+  amount: number;
+  comanda_id: string | null;
+  user_id: string | null;
+  created_at: string;
+}
+
+export type StockMovementType = 'in' | 'out' | 'sale' | 'adjustment';
+
+export interface StockMovement {
+  id: string;
+  product_id: string;
+  type: StockMovementType;
+  quantity: number;
+  description: string | null;
+  user_id: string | null;
+  created_at: string;
+}
+
+export interface TableWithState {
+  id: string;
+  number: number;
+  seats: number;
+  active: boolean;
+  comanda: Comanda | null;
+}

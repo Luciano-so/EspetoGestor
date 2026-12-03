@@ -1,0 +1,101 @@
+import { useEffect, useState } from 'react';
+import { Loader2, Save } from 'lucide-react';
+import { Button } from '../components/ui/Button';
+import { Input } from '../components/ui/Input';
+import { Toast, type ToastState } from '../components/ui/Toast';
+import { useAuth } from '../context/AuthContext';
+import { getSettings, updateSetting } from '../services/settingsService';
+import { updateOwnPassword } from '../services/authService';
+
+export function SettingsPage() {
+  const { user, isAdmin, refreshUser } = useAuth();
+  const [settings, setSettings] = useState<Record<string, unknown>>({});
+  const [establishmentName, setEstablishmentName] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [toast, setToast] = useState<ToastState | null>(null);
+
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [changingPassword, setChangingPassword] = useState(false);
+
+  useEffect(() => {
+    getSettings()
+      .then((s) => {
+        setSettings(s);
+        if (typeof s.establishment_name === 'string') setEstablishmentName(s.establishment_name);
+      })
+      .catch((err) => setToast({ type: 'error', message: err.message }))
+      .finally(() => setLoading(false));
+  }, []);
+
+  async function handleSave() {
+    setSaving(true);
+    try {
+      await updateSetting('establishment_name', establishmentName.trim() || 'Espetaria');
+      setToast({ type: 'success', message: 'Configurações salvas' });
+    } catch (err) {
+      setToast({ type: 'error', message: err instanceof Error ? err.message : 'Erro ao salvar' });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleChangePassword() {
+    if (newPassword.length < 6) return setToast({ type: 'error', message: 'A nova senha deve ter pelo menos 6 caracteres' });
+    if (newPassword !== confirmPassword) return setToast({ type: 'error', message: 'As senhas não conferem' });
+    setChangingPassword(true);
+    try {
+      await updateOwnPassword(newPassword);
+      setNewPassword('');
+      setConfirmPassword('');
+      setToast({ type: 'success', message: 'Senha alterada com sucesso' });
+    } catch (err) {
+      setToast({ type: 'error', message: err instanceof Error ? err.message : 'Erro ao alterar senha' });
+    } finally {
+      setChangingPassword(false);
+    }
+  }
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center py-20 text-zinc-500">
+        <Loader2 className="animate-spin mr-2" size={20} /> Carregando…
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4 max-w-2xl">
+      {toast && <Toast toast={toast} onClose={() => setToast(null)} />}
+
+      <div className="bg-white dark:bg-zinc-900 rounded-xl border border-zinc-200 dark:border-zinc-800 p-5 shadow-sm space-y-4">
+        <h2 className="font-semibold text-zinc-900 dark:text-white">Estabelecimento</h2>
+        <Input label="Nome do estabelecimento" value={establishmentName} onChange={(e) => setEstablishmentName(e.target.value)} />
+        {isAdmin ? (
+          <Button onClick={handleSave} disabled={saving}>
+            {saving ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />} Salvar
+          </Button>
+        ) : (
+          <p className="text-xs text-zinc-500">Somente administradores podem alterar as configurações.</p>
+        )}
+      </div>
+
+      <div className="bg-white dark:bg-zinc-900 rounded-xl border border-zinc-200 dark:border-zinc-800 p-5 shadow-sm space-y-4">
+        <h2 className="font-semibold text-zinc-900 dark:text-white">Minha conta</h2>
+        <p className="text-sm text-zinc-500">
+          Usuário: <strong className="text-zinc-800 dark:text-zinc-200">{user?.name}</strong> ({user?.role === 'admin' ? 'Administrador' : 'Operador'})
+        </p>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <Input label="Nova senha" type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} hint="Mínimo 6 caracteres" />
+          <Input label="Confirmar nova senha" type="password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} />
+        </div>
+        <Button variant="secondary" onClick={handleChangePassword} disabled={changingPassword}>
+          {changingPassword && <Loader2 size={16} className="animate-spin" />} Alterar minha senha
+        </Button>
+      </div>
+
+      <p className="text-xs text-zinc-400">EspetoGestor — dados de demonstração podem existir nas tabelas de produtos e mesas.</p>
+    </div>
+  );
+}
