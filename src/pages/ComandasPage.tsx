@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   Plus, Minus, Trash2, X, Loader2, Clock, User, StickyNote, Ban, CheckCircle2, Split,
-  Banknote, QrCode, CreditCard, Wallet, Users, Search, Receipt, Pencil, Send,
+  Banknote, QrCode, CreditCard, Wallet, Users, Search, Receipt, Pencil, Send, Lock,
 } from 'lucide-react';
 import { Button } from '../components/ui/Button';
 import { Input, Textarea } from '../components/ui/Input';
@@ -78,6 +78,8 @@ export function ComandasPage() {
   const [items, setItems] = useState<{ id: string; product_id: string; product_name: string; unit_price: number; quantity: number; total: number; notes?: string | null; option_label?: string | null; prep_sector?: PrepSector; prep_status?: PrepStatus; order_id?: string | null; created_at?: string }[]>([]);
   const [orders, setOrders] = useState<ComandaOrder[]>([]);
   const [sending, setSending] = useState(false);
+  const [orderTab, setOrderTab] = useState<'new' | 'sent' | 'bill'>('new');
+  const [productCategory, setProductCategory] = useState('all');
   const [itemQty, setItemQty] = useState('1');
   const [notesEditing, setNotesEditing] = useState('');
   const [notesOpen, setNotesOpen] = useState(false);
@@ -154,6 +156,7 @@ export function ComandasPage() {
     setAddingId(product.id);
     try {
       await addComandaItem(detailComanda.id, product, qty, extra);
+      setOrderTab('new');
       setItemQty('1');
       setPicker(null);
       await load();
@@ -195,6 +198,7 @@ export function ComandasPage() {
     try {
       const r = await sendComandaOrder(detailComanda.id);
       await load();
+      setOrderTab('sent');
       setToast({ type: 'success', message: `Pedido #${r.number} enviado para a produção (${r.items} ${r.items === 1 ? 'item' : 'itens'})` });
     } catch (err) {
       setToast({ type: 'error', message: err instanceof Error ? err.message : 'Erro ao enviar pedido' });
@@ -372,6 +376,8 @@ export function ComandasPage() {
                     setDetailComanda(c);
                     setItems(c.comanda_items ?? []);
                     setOrders(c.comanda_orders ?? []);
+                    setOrderTab((c.comanda_items ?? []).some((i) => i.prep_status === 'draft') || !(c.comanda_orders ?? []).length ? 'new' : 'sent');
+                    setProductCategory('all');
                     setNotesEditing(c.notes ?? '');
                   } else {
                     setOpenModal(t);
@@ -427,25 +433,27 @@ export function ComandasPage() {
         {detailComanda && (() => {
           const isOpen = detailComanda.status === 'open';
           const drafts = items.filter((i) => i.prep_status === 'draft');
-          const renderItem = (i: (typeof items)[number]) => (
+          const renderItem = (i: (typeof items)[number]) => {
+            const locked = i.prep_status === 'delivered';
+            return (
                     <div key={i.id} className="group px-4 py-2.5">
                       <div className="flex items-center gap-3">
                         <span className="shrink-0 min-w-[2rem] rounded-md bg-zinc-100 dark:bg-zinc-800 px-1.5 py-0.5 text-center text-xs font-bold text-zinc-700 dark:text-zinc-300 tabular-nums">
                           {i.quantity}×
                         </span>
                         <div className="flex-1 min-w-0">
-                          <p className="text-sm text-zinc-900 dark:text-white truncate">
+                          <p className="text-sm leading-snug text-zinc-900 dark:text-white line-clamp-2">
                             {i.product_name}
                             {i.option_label && <span className="ml-1.5 rounded-md bg-orange-500/15 px-1.5 py-0.5 text-xs font-semibold text-orange-600 dark:text-orange-400">{i.option_label}</span>}
                           </p>
-                          {i.prep_status && i.prep_status !== 'none' && (
+                          {i.prep_status && i.prep_status !== 'none' && i.prep_status !== 'draft' && (
                             <span className={`mt-0.5 inline-block rounded-full px-2 py-0.5 text-[11px] font-semibold ${PREP_STATUS_CHIP[i.prep_status]}`}
                               title={i.prep_sector ? `Setor: ${PREP_SECTOR_LABELS[i.prep_sector]}` : undefined}>
                               {PREP_STATUS_LABELS[i.prep_status]}
                             </span>
                           )}
                           {i.notes && noteItemId !== i.id ? (
-                            <button onClick={() => startItemNote(i.id, i.notes, i.option_label)}
+                            <button onClick={() => !locked && startItemNote(i.id, i.notes, i.option_label)} disabled={locked}
                               className="mt-0.5 inline-flex items-center gap-1 rounded-md bg-amber-500/15 px-1.5 py-0.5 text-xs font-medium text-amber-700 dark:text-amber-400 hover:bg-amber-500/25 max-w-full">
                               <StickyNote size={11} className="shrink-0" /> <span className="truncate">{i.notes}</span>
                             </button>
@@ -454,6 +462,11 @@ export function ComandasPage() {
                           )}
                         </div>
                         <span className="text-sm font-semibold text-zinc-900 dark:text-white tabular-nums">{formatCurrency(i.total)}</span>
+                        {locked ? (
+                          <span className="p-1.5 text-zinc-300 dark:text-zinc-600" title="Item entregue: não pode ser alterado nem removido">
+                            <Lock size={15} />
+                          </span>
+                        ) : (
                         <div className="flex sm:opacity-0 sm:group-hover:opacity-100 transition">
                           <button onClick={() => startItemNote(i.id, i.notes, i.option_label)}
                             className="p-1.5 rounded-lg text-zinc-400 hover:text-orange-500 hover:bg-orange-50 dark:hover:bg-orange-500/10"
@@ -468,6 +481,7 @@ export function ComandasPage() {
                             </button>
                           )}
                         </div>
+                        )}
                       </div>
 
                       {noteItemId === i.id && (
@@ -507,52 +521,91 @@ export function ComandasPage() {
                         </div>
                       )}
                     </div>
+            );
+          };
+          const sum = (list: typeof items) => list.reduce((acc, i) => acc + Number(i.total), 0);
+          const sentItems = items.filter((i) => i.prep_status !== 'draft');
+          const renderNewOrder = () => drafts.length === 0 ? (
+            <div className="py-10 px-6 text-center text-sm text-zinc-500">
+              <Plus size={22} className="mx-auto mb-2 opacity-40" />
+              {isOpen ? 'Toque nos produtos ao lado para montar um novo pedido.' : 'Comanda aguardando pagamento.'}
+            </div>
+          ) : (
+            <div className="divide-y divide-zinc-100 dark:divide-zinc-800">{drafts.map(renderItem)}</div>
           );
-          const renderGroups = () => {
+          const renderSent = () => {
             const sentOrders = [...orders].sort((x, y) => y.number - x.number);
-            const loose = items.filter((i) => i.prep_status !== 'draft' && !orders.some((o) => o.id === i.order_id));
-            const sum = (list: typeof items) => list.reduce((acc, i) => acc + Number(i.total), 0);
+            const loose = sentItems.filter((i) => !orders.some((o) => o.id === i.order_id));
+            if (sentItems.length === 0) {
+              return <p className="py-10 text-center text-sm text-zinc-500">Nenhum pedido enviado ainda.</p>;
+            }
             return (
-              <>
-                {drafts.length > 0 && (
-                  <div className="bg-amber-50 dark:bg-amber-500/10">
-                    <div className="flex flex-wrap items-center gap-2 px-4 py-2 border-b border-amber-200 dark:border-amber-500/20">
-                      <span className="text-xs font-bold uppercase tracking-wide text-amber-800 dark:text-amber-300 whitespace-nowrap">
-                        Não enviados ({drafts.length})
-                      </span>
-                      <Button size="sm" className="ml-auto whitespace-nowrap" onClick={handleSendOrder} disabled={sending}>
-                        {sending ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />} Enviar para produção
-                      </Button>
-                    </div>
-                    <div className="divide-y divide-amber-100 dark:divide-amber-500/10">{drafts.map(renderItem)}</div>
-                  </div>
-                )}
+              <div className="space-y-3 p-3">
                 {sentOrders.map((o) => {
                   const list = items.filter((i) => i.order_id === o.id);
                   if (list.length === 0) return null;
+                  const delivered = list.filter((i) => i.prep_status === 'delivered' || i.prep_status === 'none').length;
+                  const ready = list.filter((i) => i.prep_status === 'ready').length;
+                  const doing = list.length - delivered - ready;
                   return (
-                    <div key={o.id}>
-                      <div className="flex items-center gap-2 px-4 py-1.5 bg-zinc-50 dark:bg-zinc-800/60 text-xs text-zinc-500">
-                        <span className="font-bold text-zinc-800 dark:text-zinc-200">Pedido #{o.number}</span>
-                        <span>· {formatTime(o.sent_at)}</span>
-                        {o.sent_by_name && <span>· {o.sent_by_name}</span>}
-                        <span className="ml-auto font-semibold tabular-nums">{formatCurrency(sum(list))}</span>
+                    <div key={o.id} className="rounded-xl border border-zinc-200 dark:border-zinc-700 overflow-hidden">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2 bg-zinc-50 dark:bg-zinc-800/60">
+                        <span className="text-sm font-bold text-zinc-900 dark:text-white">Pedido #{o.number}</span>
+                        <span className="text-xs text-zinc-500">{formatTime(o.sent_at)}{o.sent_by_name && <> · {o.sent_by_name}</>}</span>
+                        <span className="ml-auto text-sm font-semibold tabular-nums text-zinc-800 dark:text-zinc-200">{formatCurrency(sum(list))}</span>
+                        <div className="basis-full flex flex-wrap gap-1">
+                          {doing > 0 && <span className="rounded-full bg-sky-100 text-sky-700 dark:bg-sky-500/15 dark:text-sky-400 px-2 py-0.5 text-[11px] font-semibold">{doing} em produção</span>}
+                          {ready > 0 && <span className="rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400 px-2 py-0.5 text-[11px] font-semibold">{ready} pronto{ready > 1 ? 's' : ''} p/ entregar</span>}
+                          {delivered > 0 && <span className="rounded-full bg-zinc-200 text-zinc-600 dark:bg-zinc-700 dark:text-zinc-300 px-2 py-0.5 text-[11px] font-semibold">{delivered} entregue{delivered > 1 ? 's' : ''}</span>}
+                        </div>
                       </div>
                       <div className="divide-y divide-zinc-100 dark:divide-zinc-800">{list.map(renderItem)}</div>
                     </div>
                   );
                 })}
                 {loose.length > 0 && (
-                  <div>
-                    <div className="px-4 py-1.5 bg-zinc-50 dark:bg-zinc-800/60 text-xs font-bold text-zinc-600 dark:text-zinc-300">Outros itens</div>
+                  <div className="rounded-xl border border-zinc-200 dark:border-zinc-700 overflow-hidden">
+                    <div className="px-3 py-2 bg-zinc-50 dark:bg-zinc-800/60 text-sm font-bold text-zinc-700 dark:text-zinc-300">Outros itens</div>
                     <div className="divide-y divide-zinc-100 dark:divide-zinc-800">{loose.map(renderItem)}</div>
                   </div>
                 )}
-              </>
+              </div>
             );
           };
+          const renderBill = () => {
+            const lines = new Map<string, { name: string; qty: number; total: number; unit: number }>();
+            for (const i of sentItems) {
+              const key = `${i.product_name}|${i.unit_price}`;
+              const l = lines.get(key) ?? { name: i.product_name, qty: 0, total: 0, unit: Number(i.unit_price) };
+              l.qty += Number(i.quantity);
+              l.total += Number(i.total);
+              lines.set(key, l);
+            }
+            if (lines.size === 0) return <p className="py-10 text-center text-sm text-zinc-500">Nada consumido ainda.</p>;
+            return (
+              <div className="divide-y divide-zinc-100 dark:divide-zinc-800">
+                {[...lines.values()].map((l) => (
+                  <div key={l.name + l.unit} className="flex items-center gap-3 px-4 py-2 text-sm">
+                    <span className="w-8 text-right font-bold tabular-nums text-zinc-700 dark:text-zinc-300">{l.qty}×</span>
+                    <span className="flex-1 min-w-0 truncate text-zinc-900 dark:text-white">{l.name}</span>
+                    <span className="text-xs text-zinc-500 tabular-nums">{formatCurrency(l.unit)}</span>
+                    <span className="w-20 text-right font-semibold tabular-nums text-zinc-900 dark:text-white">{formatCurrency(l.total)}</span>
+                  </div>
+                ))}
+                {drafts.length > 0 && (
+                  <p className="px-4 py-2 text-xs text-amber-700 dark:text-amber-400">+ {drafts.length} item(ns) ainda não enviado(s), fora desta conta.</p>
+                )}
+              </div>
+            );
+          };
+          const CATEGORY_PLURAL: Record<string, string> = { Espetinho: 'Espetinhos', Bebida: 'Bebidas', Suco: 'Sucos', Sobremesa: 'Sobremesas' };
+          const CATEGORY_ORDER = ['Espetinho', 'Bebida', 'Suco', 'Sobremesa'];
+          const productCategories = [...new Set(activeProducts.map((p) => p.product_categories?.name ?? 'Outros'))]
+            .sort((x, y) => (CATEGORY_ORDER.indexOf(x) + 1 || 99) - (CATEGORY_ORDER.indexOf(y) + 1 || 99) || x.localeCompare(y));
           const q = productSearch.trim().toLowerCase();
-          const filtered = activeProducts.filter((p) => !q || p.name.toLowerCase().includes(q));
+          const filtered = activeProducts
+            .filter((p) => productCategory === 'all' || (p.product_categories?.name ?? 'Outros') === productCategory)
+            .filter((p) => !q || p.name.toLowerCase().includes(q));
           return (
           <div className="space-y-4">
             {/* Info bar */}
@@ -593,7 +646,18 @@ export function ComandasPage() {
                       />
                     </div>
                   </div>
-                  <div className="grid grid-cols-2 gap-2 overflow-y-auto max-h-[46vh] pr-1 thin-scroll content-start">
+                  <div className="flex gap-1.5 overflow-x-auto pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                    {['all', ...productCategories].map((c) => (
+                      <button key={c} type="button" onClick={() => setProductCategory(c)}
+                        className={`shrink-0 rounded-full px-3 py-1 text-xs font-semibold transition-colors ${
+                          productCategory === c
+                            ? 'bg-orange-600 text-white'
+                            : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200 dark:hover:bg-zinc-700'}`}>
+                        {c === 'all' ? 'Todos' : CATEGORY_PLURAL[c] ?? c}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 overflow-y-auto max-h-[42vh] pr-1 thin-scroll content-start">
                     {filtered.length === 0 && (
                       <p className="col-span-2 py-8 text-center text-sm text-zinc-500">Nenhum produto encontrado.</p>
                     )}
@@ -624,22 +688,42 @@ export function ComandasPage() {
                 </section>
               )}
 
-              {/* Pedido */}
+              {/* Pedidos da mesa: abas */}
               <section className="flex flex-col rounded-2xl border border-zinc-200 dark:border-zinc-700 overflow-hidden">
-                <div className="flex items-center gap-2 px-4 py-3 border-b border-zinc-200 dark:border-zinc-800 text-sm font-semibold text-zinc-800 dark:text-zinc-200">
-                  <Receipt size={16} className="text-orange-500" /> Pedidos da mesa
-                  <span className="text-zinc-400 font-normal">({items.length} {items.length === 1 ? 'item' : 'itens'} · {orders.length} {orders.length === 1 ? 'envio' : 'envios'})</span>
+                <div className="flex border-b border-zinc-200 dark:border-zinc-800 text-sm">
+                  {([
+                    ['new', 'Novo pedido', drafts.length],
+                    ['sent', 'Enviados', orders.length],
+                    ['bill', 'Conta', null],
+                  ] as const).map(([key, label, count]) => (
+                    <button key={key} type="button" onClick={() => setOrderTab(key)}
+                      className={`flex-1 flex items-center justify-center gap-1 px-1.5 py-2.5 text-xs sm:text-sm font-semibold whitespace-nowrap border-b-2 transition-colors ${
+                        orderTab === key
+                          ? 'border-orange-600 text-orange-600 dark:text-orange-400'
+                          : 'border-transparent text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200'}`}>
+                      {key === 'new' ? <Plus size={15} /> : key === 'sent' ? <Send size={15} /> : <Receipt size={15} />}
+                      {label}
+                      {count !== null && count > 0 && (
+                        <span className={`rounded-full px-1.5 text-[11px] font-bold ${key === 'new' ? 'bg-amber-500 text-white' : 'bg-zinc-200 dark:bg-zinc-700 text-zinc-700 dark:text-zinc-200'}`}>{count}</span>
+                      )}
+                    </button>
+                  ))}
                 </div>
-                <div className="flex-1 overflow-y-auto max-h-[50vh] thin-scroll">
-                  {items.length === 0 ? (
-                    <div className="py-10 text-center text-sm text-zinc-500">
-                      Nenhum item ainda.{isOpen && <><br />Toque em um produto para lançar.</>}
-                    </div>
-                  ) : renderGroups()}
+                <div className={`flex-1 overflow-y-auto max-h-[50vh] thin-scroll ${orderTab === 'new' && drafts.length > 0 ? 'bg-amber-50/60 dark:bg-amber-500/5' : ''}`}>
+                  {orderTab === 'new' ? renderNewOrder() : orderTab === 'sent' ? renderSent() : renderBill()}
                 </div>
                 <div className="flex items-center justify-between px-4 py-3 bg-zinc-50 dark:bg-zinc-800/50 border-t border-zinc-200 dark:border-zinc-800">
-                  <span className="text-sm text-zinc-500">Total</span>
-                  <span className="text-2xl font-bold text-zinc-900 dark:text-white tabular-nums">{formatCurrency(comandaTotal)}</span>
+                  {orderTab === 'new' ? (
+                    <>
+                      <span className="text-sm text-zinc-500">Novo pedido</span>
+                      <span className="text-lg font-bold text-zinc-900 dark:text-white tabular-nums">{formatCurrency(sum(drafts))}</span>
+                    </>
+                  ) : (
+                    <>
+                      <span className="text-sm text-zinc-500">Total da mesa</span>
+                      <span className="text-2xl font-bold text-zinc-900 dark:text-white tabular-nums">{formatCurrency(sum(sentItems))}</span>
+                    </>
+                  )}
                 </div>
               </section>
             </div>
@@ -652,12 +736,15 @@ export function ComandasPage() {
               >
                 <Ban size={15} /> Cancelar comanda
               </button>
-              {drafts.length > 0 && (
-                <p className="sm:ml-auto text-xs font-medium text-amber-700 dark:text-amber-400">Envie ou remova os itens não enviados para pedir/fechar a conta.</p>
-              )}
-              <div className={`${drafts.length > 0 ? '' : 'sm:ml-auto '}flex flex-col sm:flex-row gap-2`}>
-                {isOpen ? (
-                  <Button variant="secondary" onClick={handleAwaitingPayment} disabled={items.length === 0 || drafts.length > 0}>
+              <div className="sm:ml-auto flex flex-col sm:flex-row gap-2">
+                {drafts.length > 0 ? (
+                  <button type="button" onClick={handleSendOrder} disabled={sending}
+                    className="flex items-center justify-center gap-2 rounded-xl bg-orange-600 hover:bg-orange-700 px-6 py-3 text-base font-bold text-white shadow-sm disabled:opacity-60">
+                    {sending ? <Loader2 size={18} className="animate-spin" /> : <Send size={18} />}
+                    Enviar pedido ({drafts.length} {drafts.length === 1 ? 'item' : 'itens'}) · {formatCurrency(sum(drafts))}
+                  </button>
+                ) : isOpen ? (
+                  <Button variant="secondary" onClick={handleAwaitingPayment} disabled={items.length === 0}>
                     <Clock size={15} /> Pedir a conta
                   </Button>
                 ) : (
@@ -665,9 +752,11 @@ export function ComandasPage() {
                     <Pencil size={15} /> Voltar para edição
                   </Button>
                 )}
-                <Button variant="success" onClick={openPayment} disabled={items.length === 0 || drafts.length > 0}>
-                  <CheckCircle2 size={16} /> Fechar conta · {formatCurrency(comandaTotal)}
-                </Button>
+                {drafts.length === 0 && (
+                  <Button variant="success" onClick={openPayment} disabled={items.length === 0}>
+                    <CheckCircle2 size={16} /> Fechar conta · {formatCurrency(comandaTotal)}
+                  </Button>
+                )}
               </div>
             </div>
           </div>
