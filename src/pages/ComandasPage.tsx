@@ -509,7 +509,7 @@ export function ComandasPage() {
                             {i.notes && noteItemId !== i.id && (
                               <button onClick={() => !locked && startItemNote(i.id, i.notes, i.option_label)} disabled={locked}
                                 className="inline-flex items-center gap-1 rounded-md bg-amber-500/15 px-1.5 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-400 hover:bg-amber-500/25 max-w-full">
-                                <StickyNote size={11} className="shrink-0" /> <span className="truncate">{i.notes}</span>
+                                <StickyNote size={11} className="shrink-0" /> <span className="break-words text-left">{i.notes}</span>
                               </button>
                             )}
                             <span className="whitespace-nowrap text-[11px] text-zinc-500">{formatCurrency(i.unit_price)} un.</span>
@@ -646,11 +646,13 @@ export function ComandasPage() {
             return (
               <div className="divide-y divide-zinc-100 dark:divide-zinc-800">
                 {[...lines.values()].map((l) => (
-                  <div key={l.name + l.unit} className="flex items-center gap-3 px-4 py-2 text-sm">
-                    <span className="w-8 text-right font-bold tabular-nums text-zinc-700 dark:text-zinc-300">{l.qty}×</span>
-                    <span className="flex-1 min-w-0 truncate text-zinc-900 dark:text-white">{l.name}</span>
-                    <span className="text-xs text-zinc-500 tabular-nums">{formatCurrency(l.unit)}</span>
-                    <span className="w-20 text-right font-semibold tabular-nums text-zinc-900 dark:text-white">{formatCurrency(l.total)}</span>
+                  <div key={l.name + l.unit} className="flex items-start gap-3 px-4 py-2 text-sm">
+                    <span className="w-8 shrink-0 text-right font-bold tabular-nums text-zinc-700 dark:text-zinc-300">{l.qty}×</span>
+                    <div className="flex-1 min-w-0">
+                      <p className="leading-snug text-zinc-900 dark:text-white">{l.name}</p>
+                      <p className="text-xs text-zinc-500 tabular-nums">{formatCurrency(l.unit)} un.</p>
+                    </div>
+                    <span className="shrink-0 whitespace-nowrap text-right font-semibold tabular-nums text-zinc-900 dark:text-white">{formatCurrency(l.total)}</span>
                   </div>
                 ))}
                 {drafts.length > 0 && (
@@ -732,7 +734,7 @@ export function ComandasPage() {
                           disabled={addingId !== null || out}
                           className="relative text-left rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800/40 p-3 hover:border-orange-400 hover:bg-orange-50 dark:hover:bg-orange-500/10 active:scale-[0.98] transition disabled:opacity-40 disabled:cursor-not-allowed"
                         >
-                          <p className="text-sm font-medium text-zinc-900 dark:text-white line-clamp-2 pr-5">{p.name}</p>
+                          <p className="text-sm font-medium leading-snug text-zinc-900 dark:text-white break-words pr-5">{p.name}</p>
                           <p className="text-sm font-semibold text-orange-600 dark:text-orange-400 mt-1">
                             {(p.product_variants?.length ?? 0) > 0
                               ? `a partir de ${formatCurrency(Math.min(...p.product_variants!.map((v) => v.price)))}`
