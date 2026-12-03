@@ -201,9 +201,13 @@ export function ComandasPage() {
     setSending(true);
     try {
       const r = await sendComandaOrder(detailComanda.id);
-      await load();
+      const mesa = tables.find((t) => t.comanda?.id === detailComanda.id)?.number;
+      // Pedido enviado: fecha a mesa e volta para a lista de mesas
+      setDetailComanda(null);
+      setProductSearch('');
       setOrderTab('sent');
-      setToast({ type: 'success', message: `Pedido #${r.number} enviado para a produção (${r.items} ${r.items === 1 ? 'item' : 'itens'})` });
+      await load();
+      setToast({ type: 'success', message: `${mesa ? `Mesa ${mesa}: ` : ''}Pedido #${r.number} enviado para a produção (${r.items} ${r.items === 1 ? 'item' : 'itens'})` });
     } catch (err) {
       setToast({ type: 'error', message: err instanceof Error ? err.message : 'Erro ao enviar pedido' });
     } finally {
