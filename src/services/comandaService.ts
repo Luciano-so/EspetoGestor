@@ -1,5 +1,5 @@
 import { supabase } from '../lib/supabase';
-import type { Comanda, ComandaItem, Product, SalePayment, TableWithState } from '../lib/types';
+import type { Comanda, ComandaEvent, ComandaItem, Product, SalePayment, TableWithState } from '../lib/types';
 
 export async function listTables(): Promise<TableWithState[]> {
   const { data: tables, error: tError } = await supabase
@@ -144,19 +144,45 @@ export async function closeComanda(input: {
   return data as string;
 }
 
-export interface ClosedComanda extends Comanda {
+export interface ComandaHistoryRow extends Comanda {
   sales?: { total: number; payments: SalePayment[]; created_at: string } | null;
+  comanda_items?: ComandaItem[];
 }
 
-export async function listComandaHistory(limit = 100): Promise<ClosedComanda[]> {
-  const { data, error } = await supabase
+export type HistoryStatus = 'all' | 'closed' | 'cancelled' | 'active';
+
+/** Comandas do período (pela data de abertura), da mais recente para a mais antiga. */
+export async function listComandaHistory(input: {
+  from: string; // YYYY-MM-DD (local)
+  to: string;   // YYYY-MM-DD (local, inclusive)
+  status: HistoryStatus;
+}): Promise<ComandaHistoryRow[]> {
+  const start = new Date(`${input.from}T00:00:00`);
+  const end = new Date(`${input.to}T00:00:00`);
+  end.setDate(end.getDate() + 1);
+  let query = supabase
     .from('comandas')
-    .select('*, dining_tables(number), sales(total, payments, created_at)')
-    .in('status', ['closed', 'cancelled'])
-    .order('closed_at', { ascending: false })
-    .limit(limit);
+    .select('*, dining_tables(number), sales(total, payments, created_at), comanda_items(quantity, total), app_users!comandas_opened_by_fkey(name)')
+    .gte('opened_at', start.toISOString())
+    .lt('opened_at', end.toISOString())
+    .order('opened_at', { ascending: false })
+    .limit(500);
+  if (input.status === 'closed') query = query.eq('status', 'closed');
+  else if (input.status === 'cancelled') query = query.eq('status', 'cancelled');
+  else if (input.status === 'active') query = query.in('status', ['open', 'awaiting_payment']);
+  const { data, error } = await query;
   if (error) throw new Error('Erro ao carregar histórico: ' + error.message);
-  return (data ?? []) as ClosedComanda[];
+  return (data ?? []) as ComandaHistoryRow[];
+}
+
+export async function getComandaLog(comandaId: string): Promise<{ items: ComandaItem[]; events: ComandaEvent[] }> {
+  const [itemsRes, eventsRes] = await Promise.all([
+    supabase.from('comanda_items').select('*').eq('comanda_id', comandaId).order('created_at'),
+    supabase.from('comanda_events').select('*').eq('comanda_id', comandaId).order('created_at'),
+  ]);
+  if (itemsRes.error) throw new Error('Erro ao carregar itens: ' + itemsRes.error.message);
+  if (eventsRes.error) throw new Error('Erro ao carregar o log: ' + eventsRes.error.message);
+  return { items: (itemsRes.data ?? []) as ComandaItem[], events: (eventsRes.data ?? []) as ComandaEvent[] };
 }
 
 export async function addTable(seats = 4): Promise<number> {

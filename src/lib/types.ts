@@ -166,3 +166,14 @@ export interface TableWithState {
   active: boolean;
   comanda: Comanda | null;
 }
+
+export interface ComandaEvent {
+  id: string;
+  comanda_id: string;
+  event_type: string;
+  description: string;
+  data: Record<string, unknown> | null;
+  user_id: string | null;
+  user_name: string | null;
+  created_at: string;
+}
