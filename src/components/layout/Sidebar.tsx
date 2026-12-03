@@ -1,12 +1,12 @@
 import {
   LayoutDashboard, UtensilsCrossed, DollarSign, Package, Boxes, BarChart3,
-  Users, Settings, LogOut, Flame, X, ScrollText, ChefHat, Truck, BookOpen, ExternalLink,
+  Users, Settings, LogOut, Flame, X, ScrollText, ChefHat, Truck, BookOpen, ExternalLink, Contact,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 
 export type PageKey =
   | 'dashboard' | 'comandas' | 'grill' | 'kitchen' | 'delivery' | 'history' | 'cash' | 'products' | 'stock'
-  | 'reports' | 'users' | 'settings';
+  | 'reports' | 'users' | 'settings' | 'customers';
 
 interface SidebarProps {
   page: PageKey;
@@ -29,6 +29,7 @@ const items: NavItem[] = [
   { key: 'grill', label: 'Churrasqueira', icon: Flame },
   { key: 'kitchen', label: 'Cozinha', icon: ChefHat },
   { key: 'delivery', label: 'Entrega', icon: Truck },
+  { key: 'customers', label: 'Clientes', icon: Contact },
   { key: 'history', label: 'Histórico de comandas', icon: ScrollText, adminOnly: true },
   { key: 'cash', label: 'Caixa', icon: DollarSign },
   { key: 'products', label: 'Produtos', icon: Package, adminOnly: true },

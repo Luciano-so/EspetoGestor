@@ -43,9 +43,62 @@ export interface Product {
 
 export type ComandaStatus = 'open' | 'awaiting_payment' | 'closed' | 'cancelled';
 
+export type OrderType = 'table' | 'counter' | 'takeaway' | 'delivery';
+
+export const ORDER_TYPE_LABELS: Record<OrderType, string> = {
+  table: 'Mesa',
+  counter: 'Balcão',
+  takeaway: 'Viagem',
+  delivery: 'Delivery',
+};
+
+export interface Customer {
+  id: string;
+  name: string;
+  phone: string | null;
+  email: string | null;
+  birthday: string | null;
+  address: string | null;
+  notes: string | null;
+  loyalty_stamps: number;
+  active: boolean;
+  created_at: string;
+}
+
+export interface LoyaltyTransaction {
+  id: string;
+  customer_id: string;
+  comanda_id: string | null;
+  stamps: number;
+  balance_after: number;
+  reason: string;
+  user_name: string | null;
+  created_at: string;
+}
+
+export interface LoyaltyConfig {
+  enabled: boolean;
+  category: string;
+  stamps_needed: number;
+  reward_variant: string;
+}
+
 export interface Comanda {
   id: string;
-  table_id: string;
+  table_id: string | null;
+  order_type?: OrderType;
+  code?: number | null;
+  label?: string | null;
+  customer_id?: string | null;
+  customer_phone?: string | null;
+  delivery_address?: string | null;
+  delivery_fee?: number;
+  service_fee_enabled?: boolean;
+  service_fee_percent?: number;
+  discount_amount?: number;
+  discount_reason?: string | null;
+  origin?: string;
+  customers?: { id: string; name: string; phone: string | null; loyalty_stamps: number } | null;
   status: ComandaStatus;
   opened_by: string | null;
   closed_by: string | null;
@@ -83,6 +136,10 @@ export interface ComandaItem {
   prep_status?: PrepStatus;
   prep_flow?: PrepFlow;
   delivered_by_name?: string | null;
+  is_courtesy?: boolean;
+  courtesy_reason?: string | null;
+  origin?: string;
+  loyalty_reward?: boolean;
   item_description?: string | null;
   order_id?: string | null;
   sent_at?: string | null;

@@ -6,11 +6,15 @@ import { Toast, type ToastState } from '../components/ui/Toast';
 import { useAuth } from '../context/AuthContext';
 import { getSettings, updateSetting } from '../services/settingsService';
 import { updateOwnPassword } from '../services/authService';
+import { DEFAULT_LOYALTY } from '../services/customerService';
+import type { LoyaltyConfig } from '../lib/types';
 
 export function SettingsPage() {
   const { user, isAdmin, refreshUser } = useAuth();
   const [settings, setSettings] = useState<Record<string, unknown>>({});
   const [establishmentName, setEstablishmentName] = useState('');
+  const [serviceFee, setServiceFee] = useState('10');
+  const [loyalty, setLoyalty] = useState<LoyaltyConfig>(DEFAULT_LOYALTY);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState<ToastState | null>(null);
@@ -25,6 +29,8 @@ export function SettingsPage() {
       .then((s) => {
         setSettings(s);
         if (typeof s.establishment_name === 'string') setEstablishmentName(s.establishment_name);
+        if (s.service_fee_percent != null) setServiceFee(String(s.service_fee_percent));
+        if (s.loyalty && typeof s.loyalty === 'object') setLoyalty({ ...DEFAULT_LOYALTY, ...(s.loyalty as LoyaltyConfig) });
       })
       .catch((err) => setToast({ type: 'error', message: err.message }))
       .finally(() => setLoading(false));
@@ -33,7 +39,11 @@ export function SettingsPage() {
   async function handleSave() {
     setSaving(true);
     try {
+      const fee = parseFloat(serviceFee.replace(',', '.'));
+      if (isNaN(fee) || fee < 0 || fee > 30) throw new Error('Taxa de serviço deve ficar entre 0 e 30%');
       await updateSetting('establishment_name', establishmentName.trim() || 'Espetaria');
+      await updateSetting('service_fee_percent', fee);
+      await updateSetting('loyalty', { ...loyalty, stamps_needed: Math.max(1, Math.round(loyalty.stamps_needed)) });
       setToast({ type: 'success', message: 'Configurações salvas' });
     } catch (err) {
       setToast({ type: 'error', message: err instanceof Error ? err.message : 'Erro ao salvar' });
@@ -96,6 +106,24 @@ export function SettingsPage() {
       <div className="bg-white dark:bg-zinc-900 rounded-xl border border-zinc-200 dark:border-zinc-800 p-5 shadow-sm space-y-4">
         <h2 className="font-semibold text-zinc-900 dark:text-white">Estabelecimento</h2>
         <Input label="Nome do estabelecimento" value={establishmentName} onChange={(e) => setEstablishmentName(e.target.value)} />
+        <Input label="Taxa de serviço das mesas (%)" inputMode="decimal" value={serviceFee} onChange={(e) => setServiceFee(e.target.value)} />
+        <p className="-mt-2 text-xs text-zinc-500">Entra automaticamente nas comandas de mesa; pode ser retirada na conta. Balcão, viagem e delivery saem sem taxa.</p>
+        <div className="rounded-xl border border-zinc-200 dark:border-zinc-700 p-4 space-y-3">
+          <label className="flex items-center gap-2 text-sm font-semibold text-zinc-900 dark:text-white">
+            <input type="checkbox" checked={loyalty.enabled} onChange={(e) => setLoyalty({ ...loyalty, enabled: e.target.checked })}
+              className="rounded border-zinc-300 text-orange-600 focus:ring-orange-500" />
+            Programa de fidelidade (cartão de selos)
+          </label>
+          {loyalty.enabled && (
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <Input label="Categoria que dá selo" value={loyalty.category} onChange={(e) => setLoyalty({ ...loyalty, category: e.target.value })} />
+              <Input label="Selos para o brinde" inputMode="numeric" value={String(loyalty.stamps_needed)}
+                onChange={(e) => setLoyalty({ ...loyalty, stamps_needed: parseInt(e.target.value.replace(/\D/g, ''), 10) || 0 })} />
+              <Input label="Variação do brinde" value={loyalty.reward_variant} onChange={(e) => setLoyalty({ ...loyalty, reward_variant: e.target.value })} />
+            </div>
+          )}
+          <p className="text-xs text-zinc-500">Ex.: a cada 10 espetinhos comprados, o 11º (Avulso) é grátis. Os selos entram quando a conta do cliente cadastrado é fechada.</p>
+        </div>
         {isAdmin ? (
           <Button onClick={handleSave} disabled={saving}>
             {saving ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />} Salvar

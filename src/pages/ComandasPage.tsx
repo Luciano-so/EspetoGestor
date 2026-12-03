@@ -1,8 +1,15 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Plus, Minus, Trash2, X, Loader2, Clock, User, StickyNote, Ban, CheckCircle2, Split,
   Banknote, QrCode, CreditCard, Wallet, Users, Search, Receipt, Pencil, Send, Lock, Undo2, AlertTriangle,
+  ShoppingBag, Bike, Store, ArrowLeftRight, Combine, Printer, Gift, Percent, Smartphone, Star, LayoutGrid, MapPin, Phone,
 } from 'lucide-react';
+import QRCode from 'qrcode';
+import { supabase } from '../lib/supabase';
+import { CustomerPicker, formatPhone } from '../components/customers/CustomerPicker';
+import { printPreBill, printProductionTicket, printReceipt, printTableQrCodes, getAutoPrintTicket, setAutoPrintTicket } from '../lib/print';
+import { DEFAULT_LOYALTY } from '../services/customerService';
+import type { Customer, LoyaltyConfig, OrderType } from '../lib/types';
 import { Button } from '../components/ui/Button';
 import { Input, Textarea } from '../components/ui/Input';
 import { Modal } from '../components/ui/Modal';
@@ -10,7 +17,7 @@ import { Toast, type ToastState } from '../components/ui/Toast';
 import { formatCurrency, formatTime } from '../lib/format';
 import {
   PAYMENT_METHOD_LABELS, PREP_SECTOR_LABELS, PREP_STATUS_LABELS,
-  type Comanda, type ComandaOrder, type PaymentMethod, type PrepSector, type PrepStatus, type Product, type SalePayment, type TableWithState,
+  type Comanda, type ComandaItem, type ComandaOrder, type PaymentMethod, type PrepStatus, type Product, type SalePayment, type TableWithState,
 } from '../lib/types';
 
 const PREP_STATUS_CHIP: Record<PrepStatus, string> = {
@@ -23,9 +30,19 @@ const PREP_STATUS_CHIP: Record<PrepStatus, string> = {
   ready: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400',
   delivered: 'bg-zinc-200 text-zinc-600 dark:bg-zinc-700 dark:text-zinc-300',
 }
-import { addTable, listTables, openComanda, listComandaItems, addComandaItem, deleteComandaItem, sendComandaOrder, updateComandaItemNotes, updateComandaNotes, markAwaitingPayment, reopenComanda, cancelComanda, closeComanda } from '../services/comandaService';
+import {
+  addTable, listBoard, openComanda, addComandaItem, deleteComandaItem, sendComandaOrder, updateComandaItemNotes, updateComandaNotes,
+  markAwaitingPayment, reopenComanda, cancelComanda, closeComanda, computeBill, comandaLabel, setComandaCharges, setItemCourtesy,
+  moveComanda, mergeComandas, redeemLoyaltyReward, linkComandaCustomer,
+} from '../services/comandaService';
 import { listProducts } from '../services/productService';
 import { getSetting } from '../services/settingsService';
+
+const ORDER_TYPE_UI: Record<Exclude<OrderType, 'table'>, { icon: typeof Store; label: string }> = {
+  counter: { icon: Store, label: 'Balcão' },
+  takeaway: { icon: ShoppingBag, label: 'Viagem' },
+  delivery: { icon: Bike, label: 'Delivery' },
+};
 import { useAuth } from '../context/AuthContext';
 
 const PAYMENT_METHODS: PaymentMethod[] = ['cash', 'pix', 'card_debit', 'card_credit'];
@@ -74,8 +91,7 @@ export function ComandasPage() {
   const [notes, setNotes] = useState('');
 
   const [detailComanda, setDetailComanda] = useState<Comanda | null>(null);
-  const [detailTableName, setDetailTableName] = useState(0);
-  const [items, setItems] = useState<{ id: string; product_id: string; product_name: string; unit_price: number; quantity: number; total: number; notes?: string | null; option_label?: string | null; prep_sector?: PrepSector; prep_status?: PrepStatus; order_id?: string | null; created_at?: string }[]>([]);
+  const [items, setItems] = useState<ComandaItem[]>([]);
   const [orders, setOrders] = useState<ComandaOrder[]>([]);
   const [sending, setSending] = useState(false);
   const [orderTab, setOrderTab] = useState<'new' | 'sent' | 'bill'>('new');
@@ -95,13 +111,47 @@ export function ComandasPage() {
   const [payments, setPayments] = useState<SalePayment[]>([{ method: 'cash', amount: 0 }]);
   const [closing, setClosing] = useState(false);
 
+  const [others, setOthers] = useState<Comanda[]>([]);
+  const [boardTab, setBoardTab] = useState<'tables' | 'others'>('tables');
+  const [establishment, setEstablishment] = useState('Espetaria');
+  const [loyalty, setLoyalty] = useState<LoyaltyConfig>(DEFAULT_LOYALTY);
+
+  // Nova venda sem mesa / abertura com cliente
+  const [newType, setNewType] = useState<OrderType>('counter');
+  const [newSaleOpen, setNewSaleOpen] = useState(false);
+  const [newCustomer, setNewCustomer] = useState<Customer | null>(null);
+  const [newPhone, setNewPhone] = useState('');
+  const [newAddress, setNewAddress] = useState('');
+  const [pickCustomerFor, setPickCustomerFor] = useState<'new' | 'detail' | null>(null);
+
+  // Taxas / desconto / cortesia / mesas
+  const [chargesOpen, setChargesOpen] = useState(false);
+  const [chService, setChService] = useState(true);
+  const [chDiscount, setChDiscount] = useState(0);
+  const [chReason, setChReason] = useState('');
+  const [chDelivery, setChDelivery] = useState(0);
+  const [savingCharges, setSavingCharges] = useState(false);
+  const [courtesyItem, setCourtesyItem] = useState<{ id: string; name: string; on: boolean } | null>(null);
+  const [courtesyReason, setCourtesyReason] = useState('');
+  const [tableAction, setTableAction] = useState<'move' | 'merge' | null>(null);
+  const [rewardOpen, setRewardOpen] = useState(false);
+  const [printReceiptAfter, setPrintReceiptAfter] = useState(false);
+  const [autoTicket, setAutoTicket] = useState(getAutoPrintTicket());
+
+  const allOpen = useMemo(
+    () => [...tables.map((t) => t.comanda).filter((c): c is Comanda => !!c), ...others],
+    [tables, others],
+  );
+
   async function load() {
     try {
-      const [ts, ps] = await Promise.all([listTables(), listProducts(false)]);
+      const [board, ps] = await Promise.all([listBoard(), listProducts(false)]);
+      const ts = board.tables;
       setTables(ts);
+      setOthers(board.others);
       setProducts(ps.filter((p) => p.active));
-      if (detailComanda) {
-        const fresh = ts.map((t) => t.comanda).find((c) => c?.id === detailComanda.id);
+      if (detailRef.current) {
+        const fresh = [...ts.map((t) => t.comanda), ...board.others].find((c) => c?.id === detailRef.current);
         if (fresh) {
           setDetailComanda(fresh);
           setItems(fresh.comanda_items ?? []);
@@ -117,20 +167,173 @@ export function ComandasPage() {
     }
   }
 
-  useEffect(() => { load(); }, []);
+  // A comanda aberta no modal, para o load() chamado pelo tempo real
+  const detailRef = useRef<string | null>(null);
+  useEffect(() => { detailRef.current = detailComanda?.id ?? null; }, [detailComanda?.id]);
+  const loadRef = useRef(load);
+  loadRef.current = load;
+
+  useEffect(() => {
+    load();
+    getSetting<string>('establishment_name').then((v) => v && setEstablishment(v));
+    getSetting<LoyaltyConfig>('loyalty').then((v) => v && setLoyalty({ ...DEFAULT_LOYALTY, ...v }));
+
+    // Tempo real: pedidos feitos pelo cliente (QR Code) e mudanças de outras telas
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const refresh = () => { if (timer) clearTimeout(timer); timer = setTimeout(() => loadRef.current(), 400); };
+    const channel = supabase
+      .channel('comandas-board')
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'comanda_items' }, (payload) => {
+        const row = payload.new as { origin?: string; comanda_id: string; product_name: string; quantity: number };
+        if (row.origin === 'qr') {
+          setToast({ type: 'success', message: `Novo pedido pelo QR Code: ${row.quantity}× ${row.product_name}` });
+        }
+        refresh();
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'comandas' }, refresh)
+      .subscribe();
+    return () => { if (timer) clearTimeout(timer); supabase.removeChannel(channel); };
+  }, []);
 
   async function handleOpenComanda() {
     if (!openModal || !user) return;
     try {
-      await openComanda({ tableId: openModal.id, customerName, notes, userId: user.id });
+      await openComanda({
+        tableId: openModal.id, customerName: newCustomer?.name ?? customerName, customerId: newCustomer?.id,
+        customerPhone: newCustomer?.phone, notes, userId: user.id,
+      });
       setOpenModal(null);
       setCustomerName('');
       setNotes('');
+      setNewCustomer(null);
       await load();
       setToast({ type: 'success', message: `Comanda aberta na Mesa ${openModal.number}` });
     } catch (err) {
       setToast({ type: 'error', message: err instanceof Error ? err.message : 'Erro ao abrir comanda' });
     }
+  }
+
+  function startNewSale(type: OrderType) {
+    setNewType(type);
+    setNewCustomer(null);
+    setCustomerName('');
+    setNewPhone('');
+    setNewAddress('');
+    setNotes('');
+    setNewSaleOpen(true);
+  }
+
+  async function handleNewSale() {
+    if (!user) return;
+    if (newType === 'delivery' && !newAddress.trim()) return setToast({ type: 'error', message: 'Informe o endereço de entrega' });
+    try {
+      const c = await openComanda({
+        orderType: newType, customerName: newCustomer?.name ?? customerName.trim(), customerId: newCustomer?.id,
+        customerPhone: newPhone || newCustomer?.phone, deliveryAddress: newAddress, notes, userId: user.id,
+      });
+      setNewSaleOpen(false);
+      setBoardTab('others');
+      await load();
+      openDetail({ ...c, comanda_items: [], comanda_orders: [] });
+      setToast({ type: 'success', message: `${c.label ?? 'Venda'} aberta` });
+    } catch (err) {
+      setToast({ type: 'error', message: err instanceof Error ? err.message : 'Erro ao abrir venda' });
+    }
+  }
+
+  function openDetail(c: Comanda) {
+    setDetailComanda(c);
+    setItems(c.comanda_items ?? []);
+    setOrders(c.comanda_orders ?? []);
+    setPendingRemovals(new Set());
+    setOrderTab((c.comanda_items ?? []).some((i) => i.prep_status === 'draft') || !(c.comanda_orders ?? []).length ? 'new' : 'sent');
+    setProductCategory('all');
+    setNotesEditing(c.notes ?? '');
+  }
+
+  async function run(fn: () => Promise<unknown>, ok?: string) {
+    try {
+      await fn();
+      await load();
+      if (ok) setToast({ type: 'success', message: ok });
+      return true;
+    } catch (err) {
+      setToast({ type: 'error', message: err instanceof Error ? err.message : 'Erro' });
+      return false;
+    }
+  }
+
+  function openCharges() {
+    if (!detailComanda) return;
+    setChService(!!detailComanda.service_fee_enabled);
+    setChDiscount(Number(detailComanda.discount_amount ?? 0));
+    setChReason(detailComanda.discount_reason ?? '');
+    setChDelivery(Number(detailComanda.delivery_fee ?? 0));
+    setChargesOpen(true);
+  }
+
+  async function saveCharges() {
+    if (!detailComanda) return;
+    setSavingCharges(true);
+    const ok = await run(() => setComandaCharges({
+      comandaId: detailComanda.id, serviceFeeEnabled: chService, discount: chDiscount, discountReason: chReason, deliveryFee: chDelivery,
+    }), 'Conta atualizada');
+    setSavingCharges(false);
+    if (ok) setChargesOpen(false);
+  }
+
+  async function saveCourtesy() {
+    if (!courtesyItem) return;
+    const ok = await run(() => setItemCourtesy(courtesyItem.id, courtesyItem.on, courtesyReason),
+      courtesyItem.on ? 'Item marcado como cortesia' : 'Cortesia retirada');
+    if (ok) setCourtesyItem(null);
+  }
+
+  async function handleTableAction(targetTableId: string, targetComanda: Comanda | null) {
+    if (!detailComanda || !tableAction) return;
+    const label = comandaLabel(detailComanda);
+    const ok = tableAction === 'move'
+      ? await run(() => moveComanda(detailComanda.id, targetTableId), `${label} movida`)
+      : await run(() => mergeComandas(detailComanda.id, targetComanda!.id), `${label} juntada com ${comandaLabel(targetComanda)}`);
+    if (ok) {
+      setTableAction(null);
+      if (tableAction === 'merge') setDetailComanda(null);
+    }
+  }
+
+  async function handlePickCustomer(c: Customer) {
+    if (pickCustomerFor === 'new') {
+      setNewCustomer(c);
+      if (c.phone) setNewPhone(c.phone);
+      if (c.address && !newAddress) setNewAddress(c.address);
+    } else if (pickCustomerFor === 'detail' && detailComanda) {
+      await run(() => linkComandaCustomer(detailComanda.id, c), `Cliente ${c.name} vinculado`);
+    }
+    setPickCustomerFor(null);
+  }
+
+  async function handleRedeem(productId: string) {
+    if (!detailComanda) return;
+    const ok = await run(() => redeemLoyaltyReward(detailComanda.id, productId), 'Brinde adicionado ao novo pedido');
+    if (ok) { setRewardOpen(false); setOrderTab('new'); }
+  }
+
+  function ticketFor(orderId: string | null, orderNumber?: number | null) {
+    if (!detailComanda) return;
+    const list = items.filter((i) => (orderId ? i.order_id === orderId : i.prep_status === 'draft'));
+    printProductionTicket({
+      label: comandaLabel(detailComanda), orderNumber, customer: detailComanda.customer_name,
+      items: list, notes: detailComanda.notes,
+    });
+  }
+
+  async function printQrSheet() {
+    const base = window.location.origin;
+    const list = await Promise.all(tables.map(async (t) => ({
+      number: t.number,
+      dataUrl: await QRCode.toDataURL(`${base}/#mesa/${(t as typeof t & { qr_token: string }).qr_token}`, { margin: 1, width: 480 }),
+    })));
+    printTableQrCodes(establishment, list);
   }
 
   const [productSearch, setProductSearch] = useState('');
@@ -200,14 +403,18 @@ export function ComandasPage() {
     if (!detailComanda || sending) return;
     setSending(true);
     try {
+      const drafts = items.filter((i) => i.prep_status === 'draft');
       const r = await sendComandaOrder(detailComanda.id);
-      const mesa = tables.find((t) => t.comanda?.id === detailComanda.id)?.number;
+      const label = comandaLabel(detailComanda);
+      if (autoTicket) {
+        printProductionTicket({ label, orderNumber: r.number, customer: detailComanda.customer_name, items: drafts, notes: detailComanda.notes });
+      }
       // Pedido enviado: fecha a mesa e volta para a lista de mesas
       setDetailComanda(null);
       setProductSearch('');
       setOrderTab('sent');
       await load();
-      setToast({ type: 'success', message: `${mesa ? `Mesa ${mesa}: ` : ''}Pedido #${r.number} enviado para a produção (${r.items} ${r.items === 1 ? 'item' : 'itens'})` });
+      setToast({ type: 'success', message: `${label}: Pedido #${r.number} enviado para a produção (${r.items} ${r.items === 1 ? 'item' : 'itens'})` });
     } catch (err) {
       setToast({ type: 'error', message: err instanceof Error ? err.message : 'Erro ao enviar pedido' });
     } finally {
@@ -286,10 +493,8 @@ export function ComandasPage() {
     }
   }
 
-  const comandaTotal = useMemo(
-    () => items.reduce((acc, i) => acc + Number(i.total), 0),
-    [items],
-  );
+  const bill = useMemo(() => computeBill(detailComanda, items), [detailComanda, items]);
+  const comandaTotal = bill.total;
 
   const paidTotal = payments.reduce((acc, p) => acc + (Number(p.amount) || 0), 0);
   const remaining = Math.max(0, Number(comandaTotal.toFixed(2)) - Number(paidTotal.toFixed(2)));
@@ -330,6 +535,11 @@ export function ComandasPage() {
     try {
       setClosing(true);
       const allowNegative = isAdmin;
+      const receipt = {
+        establishment, label: comandaLabel(detailComanda), customer: detailComanda.customer_name,
+        items: items.filter((i) => i.prep_status !== 'draft'), bill,
+        payments: validPayments, change: Math.max(0, paidTotal - comandaTotal),
+      };
       await closeComanda({
         comandaId: detailComanda.id,
         payments: validPayments,
@@ -339,6 +549,7 @@ export function ComandasPage() {
       });
       setPaymentOpen(false);
       setDetailComanda(null);
+      if (printReceiptAfter) printReceipt(receipt);
       await load();
       setToast({ type: 'success', message: `Venda registrada — ${formatCurrency(comandaTotal)}` });
     } catch (err) {
@@ -372,6 +583,30 @@ export function ComandasPage() {
   const activeProducts = products.filter((p) => p.sellable !== false);
   const [addingTable, setAddingTable] = useState(false);
 
+  /** Cliente da nova comanda: cadastrado (com fidelidade) ou só um nome. */
+  const customerField = () => newCustomer ? (
+    <div className="flex items-center gap-3 rounded-xl border border-orange-300 dark:border-orange-500/40 bg-orange-50 dark:bg-orange-500/10 px-3 py-2.5">
+      <User size={18} className="text-orange-600" />
+      <div className="flex-1 min-w-0">
+        <p className="text-sm font-semibold text-zinc-900 dark:text-white">{newCustomer.name}</p>
+        <p className="text-xs text-zinc-500">
+          {newCustomer.phone && <>{formatPhone(newCustomer.phone)} · </>}
+          <Star size={11} className="inline" /> {newCustomer.loyalty_stamps} selo(s)
+        </p>
+      </div>
+      <button type="button" onClick={() => setNewCustomer(null)} className="p-1 text-zinc-400 hover:text-red-500" aria-label="Tirar cliente"><X size={16} /></button>
+    </div>
+  ) : (
+    <div className="flex items-end gap-2">
+      <div className="flex-1">
+        <Input label="Nome do cliente (opcional)" value={customerName} onChange={(e) => setCustomerName(e.target.value)} placeholder="Ex.: João" />
+      </div>
+      <Button variant="secondary" onClick={() => setPickCustomerFor('new')} >
+        <Search size={16} /> Cadastro
+      </Button>
+    </div>
+  );
+
   async function handleAddTable() {
     setAddingTable(true);
     try {
@@ -389,45 +624,102 @@ export function ComandasPage() {
     <div className="space-y-4">
       {toast && <Toast toast={toast} onClose={() => setToast(null)} />}
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-zinc-500">
-          Toque em uma mesa livre para abrir a comanda, ou em uma mesa ocupada para gerenciar os itens.
-        </p>
-        {isAdmin && (
-          <Button onClick={handleAddTable} disabled={addingTable}>
-            {addingTable ? <Loader2 size={16} className="animate-spin" /> : <Plus size={16} />}
-            Adicionar mesa
-          </Button>
-        )}
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="flex rounded-xl bg-zinc-100 dark:bg-zinc-800 p-1">
+          {([['tables', 'Mesas', LayoutGrid, tables.filter((t) => t.comanda).length], ['others', 'Balcão · Viagem · Delivery', ShoppingBag, others.length]] as const).map(([k, label, Icon, n]) => (
+            <button key={k} type="button" onClick={() => setBoardTab(k)}
+              className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-semibold transition-colors ${boardTab === k ? 'bg-white dark:bg-zinc-700 text-orange-600 dark:text-orange-400 shadow-sm' : 'text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200'}`}>
+              <Icon size={15} /> <span className={k === 'others' ? 'hidden sm:inline' : ''}>{label}</span>
+              {k === 'others' && <span className="sm:hidden">Outras</span>}
+              {n > 0 && <span className="rounded-full bg-orange-600 px-1.5 text-[11px] text-white">{n}</span>}
+            </button>
+          ))}
+        </div>
+        <div className="ml-auto flex flex-wrap gap-2">
+          {(['counter', 'takeaway', 'delivery'] as const).map((t) => {
+            const Icon = ORDER_TYPE_UI[t].icon;
+            return (
+              <Button key={t} variant="secondary" size="sm" onClick={() => startNewSale(t)}>
+                <Icon size={15} /> {ORDER_TYPE_UI[t].label}
+              </Button>
+            );
+          })}
+          {isAdmin && boardTab === 'tables' && (
+            <>
+              <Button variant="secondary" size="sm" onClick={printQrSheet}>
+                <QrCode size={15} /> QR das mesas
+              </Button>
+              <Button size="sm" onClick={handleAddTable} disabled={addingTable}>
+                {addingTable ? <Loader2 size={15} className="animate-spin" /> : <Plus size={15} />}
+                Mesa
+              </Button>
+            </>
+          )}
+        </div>
       </div>
+      <label className="flex items-center gap-2 text-xs text-zinc-500 select-none">
+        <input type="checkbox" checked={autoTicket} onChange={(e) => { setAutoTicket(e.target.checked); setAutoPrintTicket(e.target.checked); }}
+          className="rounded border-zinc-300 text-orange-600 focus:ring-orange-500" />
+        <Printer size={13} /> Imprimir ticket de produção ao enviar pedido (neste aparelho)
+      </label>
 
       {loading ? (
         <div className="flex items-center justify-center py-20 text-zinc-500">
           <Loader2 className="animate-spin mr-2" size={20} /> Carregando mesas…
         </div>
+      ) : boardTab === 'others' ? (
+        others.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-zinc-300 dark:border-zinc-700 py-14 text-center text-sm text-zinc-500">
+            <ShoppingBag size={26} className="mx-auto mb-2 opacity-40" />
+            Nenhuma venda de balcão, viagem ou delivery aberta.<br />Use os botões acima para começar.
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
+            {others.map((c) => {
+              const type = (c.order_type ?? 'counter') as Exclude<OrderType, 'table'>;
+              const Icon = ORDER_TYPE_UI[type]?.icon ?? Store;
+              const awaiting = c.status === 'awaiting_payment';
+              const b = computeBill(c, c.comanda_items ?? []);
+              const pending = (c.comanda_items ?? []).filter((i) => i.prep_status === 'draft').length;
+              return (
+                <button key={c.id} onClick={() => openDetail(c)}
+                  className={`rounded-xl p-4 text-left border-2 shadow-sm transition-all hover:shadow-md hover:-translate-y-0.5 ${awaiting ? 'border-amber-400 bg-amber-50 dark:bg-amber-900/20 dark:border-amber-600' : 'border-orange-500 bg-orange-50 dark:bg-orange-900/20 dark:border-orange-600'}`}>
+                  <div className="flex items-center gap-2">
+                    <Icon size={18} className="text-orange-600 dark:text-orange-400" />
+                    <span className="text-lg font-bold text-zinc-900 dark:text-white">{comandaLabel(c)}</span>
+                    <span className="ml-auto text-xs text-zinc-500 flex items-center gap-1"><Clock size={11} /> {formatTime(c.opened_at)}</span>
+                  </div>
+                  {c.customer_name && <p className="mt-1 text-sm font-medium text-zinc-700 dark:text-zinc-300 flex items-center gap-1"><User size={13} /> {c.customer_name}</p>}
+                  {c.delivery_address && <p className="mt-0.5 text-xs text-zinc-500 flex items-start gap-1"><MapPin size={12} className="mt-0.5 shrink-0" /> {c.delivery_address}</p>}
+                  <div className="mt-2 pt-2 border-t border-zinc-200 dark:border-zinc-700 flex items-center justify-between text-xs">
+                    <span className={awaiting ? 'font-semibold text-amber-700 dark:text-amber-400' : 'text-zinc-500'}>{awaiting ? 'Aguardando pagamento' : 'Aberta'}</span>
+                    <span className="text-sm font-bold text-zinc-900 dark:text-white">{formatCurrency(b.total)}</span>
+                  </div>
+                  {pending > 0 && <p className="mt-1 flex items-center gap-1 text-xs font-bold text-amber-700 dark:text-amber-400"><Send size={11} /> {pending} não enviado{pending > 1 ? 's' : ''}</p>}
+                </button>
+              );
+            })}
+          </div>
+        )
       ) : (
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-3">
           {tables.map((t) => {
             const c = t.comanda;
             const occupied = !!c;
             const awaiting = c?.status === 'awaiting_payment';
-            const total = (c?.comanda_items ?? []).reduce((acc, i) => acc + Number(i.total), 0);
+            const total = c ? computeBill(c, c.comanda_items ?? []).total : 0;
             const pending = (c?.comanda_items ?? []).filter((i) => i.prep_status === 'draft').length;
+            const fromQr = (c?.comanda_items ?? []).some((i) => i.prep_status === 'draft' && i.origin === 'qr');
             return (
               <button
                 key={t.id}
                 onClick={() => {
                   if (c) {
-                    setDetailComanda(c);
-                    setItems(c.comanda_items ?? []);
-                    setOrders(c.comanda_orders ?? []);
-                    setPendingRemovals(new Set());
-                    setOrderTab((c.comanda_items ?? []).some((i) => i.prep_status === 'draft') || !(c.comanda_orders ?? []).length ? 'new' : 'sent');
-                    setProductCategory('all');
-                    setNotesEditing(c.notes ?? '');
+                    openDetail(c);
                   } else {
                     setOpenModal(t);
                     setCustomerName('');
+                    setNewCustomer(null);
                     setNotes('');
                   }
                 }}
@@ -451,7 +743,7 @@ export function ComandasPage() {
                     <p className="font-semibold text-zinc-900 dark:text-white">{formatCurrency(total)}</p>
                     {pending > 0 && (
                       <p className="flex items-center gap-1 font-bold text-amber-700 dark:text-amber-400">
-                        <Send size={11} /> {pending} não enviado{pending > 1 ? 's' : ''}
+                        {fromQr ? <Smartphone size={11} /> : <Send size={11} />} {pending} não enviado{pending > 1 ? 's' : ''}{fromQr ? ' (QR)' : ''}
                       </p>
                     )}
                   </div>
@@ -465,7 +757,7 @@ export function ComandasPage() {
       {/* Open comanda modal */}
       <Modal open={!!openModal} onClose={() => setOpenModal(null)} title={`Abrir comanda — Mesa ${openModal?.number ?? ''}`}>
         <div className="space-y-4">
-          <Input label="Nome do cliente (opcional)" value={customerName} onChange={(e) => setCustomerName(e.target.value)} placeholder="Ex.: João" />
+          {customerField()}
           <Textarea label="Observações (opcional)" value={notes} onChange={(e) => setNotes(e.target.value)} rows={3} />
           <div className="flex justify-end gap-2">
             <Button variant="secondary" onClick={() => setOpenModal(null)}>Cancelar</Button>
@@ -474,8 +766,162 @@ export function ComandasPage() {
         </div>
       </Modal>
 
+      {/* Nova venda sem mesa */}
+      <Modal open={newSaleOpen} onClose={() => setNewSaleOpen(false)} title="Nova venda">
+        <div className="space-y-4">
+          <div className="grid grid-cols-3 gap-2">
+            {(['counter', 'takeaway', 'delivery'] as const).map((t) => {
+              const Icon = ORDER_TYPE_UI[t].icon;
+              const active = newType === t;
+              return (
+                <button key={t} type="button" onClick={() => setNewType(t)}
+                  className={`flex flex-col items-center gap-1 rounded-xl border-2 py-3 text-sm font-semibold transition-colors ${active ? 'border-orange-500 bg-orange-500/10 text-orange-600 dark:text-orange-400' : 'border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-300 hover:border-orange-300'}`}>
+                  <Icon size={20} /> {ORDER_TYPE_UI[t].label}
+                </button>
+              );
+            })}
+          </div>
+          {customerField()}
+          {newType !== 'counter' && (
+            <Input label={newType === 'delivery' ? 'Telefone *' : 'Telefone (opcional)'} value={newPhone} inputMode="tel"
+              onChange={(e) => setNewPhone(e.target.value)} placeholder="(65) 99999-9999" />
+          )}
+          {newType === 'delivery' && (
+            <Textarea label="Endereço de entrega *" value={newAddress} onChange={(e) => setNewAddress(e.target.value)} rows={2}
+              placeholder="Rua, número, bairro, referência" />
+          )}
+          <Textarea label="Observações (opcional)" value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} />
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" onClick={() => setNewSaleOpen(false)}>Cancelar</Button>
+            <Button onClick={handleNewSale} disabled={newType === 'delivery' && (!newAddress.trim() || !newPhone.trim())}>
+              <Plus size={16} /> Abrir venda
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* Escolher cliente */}
+      <Modal open={!!pickCustomerFor} onClose={() => setPickCustomerFor(null)} title="Cliente">
+        {pickCustomerFor && (
+          <CustomerPicker
+            selectedId={pickCustomerFor === 'new' ? newCustomer?.id : detailComanda?.customer_id}
+            stampsNeeded={loyalty.enabled ? loyalty.stamps_needed : undefined}
+            onSelect={handlePickCustomer} />
+        )}
+      </Modal>
+
+      {/* Taxa de serviço, desconto e entrega */}
+      <Modal open={chargesOpen} onClose={() => !savingCharges && setChargesOpen(false)} title="Taxas e desconto">
+        {detailComanda && (
+          <div className="space-y-4">
+            <label className="flex items-center justify-between gap-3 rounded-xl border border-zinc-200 dark:border-zinc-700 px-4 py-3">
+              <span>
+                <span className="block text-sm font-semibold text-zinc-900 dark:text-white">Taxa de serviço ({Number(detailComanda.service_fee_percent ?? 10)}%)</span>
+                <span className="text-xs text-zinc-500">{formatCurrency(Math.round(bill.subtotal * Number(detailComanda.service_fee_percent ?? 10)) / 100)} sobre {formatCurrency(bill.subtotal)}</span>
+              </span>
+              <input type="checkbox" checked={chService} onChange={(e) => setChService(e.target.checked)}
+                className="h-5 w-5 rounded border-zinc-300 text-orange-600 focus:ring-orange-500" />
+            </label>
+            {detailComanda.order_type === 'delivery' && (
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-sm font-medium text-zinc-700 dark:text-zinc-300">Taxa de entrega</span>
+                <AmountInput value={chDelivery} onChange={setChDelivery} />
+              </div>
+            )}
+            <div className={`space-y-2 rounded-xl border border-zinc-200 dark:border-zinc-700 p-4 ${isAdmin ? '' : 'opacity-60'}`}>
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-sm font-semibold text-zinc-900 dark:text-white flex items-center gap-1.5"><Percent size={15} /> Desconto</span>
+                {isAdmin ? <AmountInput value={chDiscount} onChange={setChDiscount} /> : <span className="text-sm font-semibold">{formatCurrency(chDiscount)}</span>}
+              </div>
+              {isAdmin ? (
+                <>
+                  <div className="flex gap-1.5">
+                    {[5, 10, 15].map((p) => (
+                      <button key={p} type="button" onClick={() => setChDiscount(Math.round(bill.subtotal * p) / 100)}
+                        className="rounded-full border border-zinc-300 dark:border-zinc-700 px-2.5 py-0.5 text-xs font-medium text-zinc-600 dark:text-zinc-300 hover:border-orange-400">{p}%</button>
+                    ))}
+                    {chDiscount > 0 && <button type="button" onClick={() => setChDiscount(0)} className="ml-auto text-xs text-red-500">Tirar desconto</button>}
+                  </div>
+                  {chDiscount > 0 && <Input label="Motivo do desconto *" value={chReason} onChange={(e) => setChReason(e.target.value)} placeholder="Ex.: cliente frequente" />}
+                </>
+              ) : (
+                <p className="text-xs text-zinc-500">Somente administradores podem dar desconto.</p>
+              )}
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button variant="secondary" onClick={() => setChargesOpen(false)} disabled={savingCharges}>Voltar</Button>
+              <Button onClick={saveCharges} disabled={savingCharges || (chDiscount > 0 && !chReason.trim() && isAdmin)}>
+                {savingCharges && <Loader2 size={16} className="animate-spin" />} Salvar
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* Cortesia */}
+      <Modal open={!!courtesyItem} onClose={() => setCourtesyItem(null)} title={courtesyItem?.on ? 'Dar cortesia' : 'Retirar cortesia'}>
+        {courtesyItem && (
+          <div className="space-y-4">
+            <p className="text-sm text-zinc-600 dark:text-zinc-300">
+              <b>{courtesyItem.name}</b> {courtesyItem.on ? 'passa a sair sem custo para o cliente. Fica registrado no histórico.' : 'volta a ser cobrado.'}
+            </p>
+            {courtesyItem.on && <Input label="Motivo *" value={courtesyReason} onChange={(e) => setCourtesyReason(e.target.value)} placeholder="Ex.: demora no pedido" autoFocus />}
+            <div className="flex justify-end gap-2">
+              <Button variant="secondary" onClick={() => setCourtesyItem(null)}>Voltar</Button>
+              <Button onClick={saveCourtesy} disabled={courtesyItem.on && !courtesyReason.trim()}><Gift size={16} /> Confirmar</Button>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* Trocar / juntar mesa */}
+      <Modal open={!!tableAction} onClose={() => setTableAction(null)} title={tableAction === 'move' ? 'Trocar de mesa' : 'Juntar com outra comanda'}>
+        {detailComanda && tableAction && (
+          <div className="space-y-3">
+            <p className="text-sm text-zinc-500">
+              {tableAction === 'move'
+                ? `Escolha a mesa livre para onde ${comandaLabel(detailComanda)} vai.`
+                : `Os itens de ${comandaLabel(detailComanda)} passam para a comanda escolhida, e esta é encerrada.`}
+            </p>
+            <div className="grid grid-cols-3 sm:grid-cols-4 gap-2 max-h-[50vh] overflow-y-auto thin-scroll">
+              {tableAction === 'move'
+                ? tables.filter((t) => !t.comanda).map((t) => (
+                    <button key={t.id} type="button" onClick={() => handleTableAction(t.id, null)}
+                      className="rounded-xl border-2 border-zinc-200 dark:border-zinc-700 py-3 text-sm font-bold text-zinc-800 dark:text-zinc-100 hover:border-orange-400">
+                      Mesa {t.number}
+                    </button>
+                  ))
+                : allOpen.filter((c) => c.id !== detailComanda.id).map((c) => (
+                    <button key={c.id} type="button" onClick={() => handleTableAction('', c)}
+                      className="rounded-xl border-2 border-zinc-200 dark:border-zinc-700 px-2 py-3 text-sm font-bold text-zinc-800 dark:text-zinc-100 hover:border-orange-400">
+                      {comandaLabel(c)}
+                      {c.customer_name && <span className="block text-[11px] font-normal text-zinc-500 truncate">{c.customer_name}</span>}
+                    </button>
+                  ))}
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* Brinde de fidelidade */}
+      <Modal open={rewardOpen} onClose={() => setRewardOpen(false)} title="Resgatar brinde de fidelidade">
+        <div className="space-y-3">
+          <p className="text-sm text-zinc-500">
+            Escolha o {loyalty.category.toLowerCase()} do brinde{loyalty.reward_variant ? ` (${loyalty.reward_variant})` : ''}. Ele entra no novo pedido sem custo e usa {loyalty.stamps_needed} selos.
+          </p>
+          <div className="grid grid-cols-2 gap-2 max-h-[50vh] overflow-y-auto thin-scroll">
+            {activeProducts.filter((p) => p.product_categories?.name === loyalty.category).map((p) => (
+              <button key={p.id} type="button" onClick={() => handleRedeem(p.id)}
+                className="rounded-xl border-2 border-zinc-200 dark:border-zinc-700 p-3 text-left text-sm font-medium text-zinc-800 dark:text-zinc-100 hover:border-orange-400">
+                <Gift size={14} className="inline mr-1 text-orange-500" /> {p.name}
+              </button>
+            ))}
+          </div>
+        </div>
+      </Modal>
+
       {/* Comanda detail modal */}
-      <Modal open={!!detailComanda} onClose={closeDetail} title={`Mesa ${detailTableName || (detailComanda ? tables.find((t) => t.comanda?.id === detailComanda.id)?.number ?? '' : '')}`} wide>
+      <Modal open={!!detailComanda} onClose={closeDetail} title={detailComanda ? comandaLabel(detailComanda) : ''} wide>
         {detailComanda && (() => {
           const isOpen = detailComanda.status === 'open';
           const drafts = items.filter((i) => i.prep_status === 'draft');
@@ -499,6 +945,16 @@ export function ComandasPage() {
                             {marked && (
                               <span className="whitespace-nowrap rounded-full bg-red-600 px-2 py-0.5 text-[11px] font-bold text-white">Será removido</span>
                             )}
+                            {i.origin === 'qr' && (
+                              <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-sky-100 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300 px-2 py-0.5 text-[11px] font-semibold" title="Pedido feito pelo cliente no QR Code">
+                                <Smartphone size={11} /> Cliente (QR)
+                              </span>
+                            )}
+                            {i.is_courtesy && (
+                              <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-fuchsia-100 text-fuchsia-700 dark:bg-fuchsia-500/15 dark:text-fuchsia-300 px-2 py-0.5 text-[11px] font-semibold" title={i.courtesy_reason ?? undefined}>
+                                <Gift size={11} /> {i.loyalty_reward ? 'Brinde fidelidade' : 'Cortesia'}
+                              </span>
+                            )}
                             {i.option_label && (
                               <span className="whitespace-nowrap rounded-md bg-orange-500/15 px-1.5 py-0.5 text-[11px] font-semibold text-orange-600 dark:text-orange-400">{i.option_label}</span>
                             )}
@@ -516,6 +972,13 @@ export function ComandasPage() {
                             )}
                             <span className="whitespace-nowrap text-[11px] text-zinc-500">{formatCurrency(i.unit_price)} un.</span>
                             <span className="ml-auto flex items-center">
+                              {isAdmin && i.prep_status !== 'draft' && !i.loyalty_reward && !marked && (
+                                <button onClick={() => { setCourtesyItem({ id: i.id, name: i.product_name, on: !i.is_courtesy }); setCourtesyReason(''); }}
+                                  className={`p-1 rounded-md hover:bg-fuchsia-50 dark:hover:bg-fuchsia-500/10 ${i.is_courtesy ? 'text-fuchsia-500' : 'text-zinc-400 hover:text-fuchsia-500'}`}
+                                  title={i.is_courtesy ? 'Retirar cortesia' : 'Dar cortesia'}>
+                                  <Gift size={14} />
+                                </button>
+                              )}
                               {locked ? (
                                 <span className="p-1 text-zinc-300 dark:text-zinc-600" title={productLocked ? 'Já entrou em produção: este produto não pode ser cancelado' : 'Item entregue: não pode ser alterado nem removido'}>
                                   <Lock size={14} />
@@ -616,6 +1079,10 @@ export function ComandasPage() {
                         <span className="text-sm font-bold text-zinc-900 dark:text-white">Pedido #{o.number}</span>
                         <span className="text-xs text-zinc-500">{formatTime(o.sent_at)}{o.sent_by_name && <> · {o.sent_by_name}</>}</span>
                         <span className="ml-auto text-sm font-semibold tabular-nums text-zinc-800 dark:text-zinc-200">{formatCurrency(sum(list))}</span>
+                        <button type="button" onClick={() => ticketFor(o.id, o.number)} title="Imprimir ticket de produção"
+                          className="p-1 rounded-md text-zinc-400 hover:text-orange-500 hover:bg-zinc-100 dark:hover:bg-zinc-700">
+                          <Printer size={15} />
+                        </button>
                         <div className="basis-full flex flex-wrap gap-1">
                           {doing > 0 && <span className="rounded-full bg-sky-100 text-sky-700 dark:bg-sky-500/15 dark:text-sky-400 px-2 py-0.5 text-[11px] font-semibold">{doing} em produção</span>}
                           {ready > 0 && <span className="rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400 px-2 py-0.5 text-[11px] font-semibold">{ready} pronto{ready > 1 ? 's' : ''} p/ entregar</span>}
@@ -660,6 +1127,24 @@ export function ComandasPage() {
                 {drafts.length > 0 && (
                   <p className="px-4 py-2 text-xs text-amber-700 dark:text-amber-400">+ {drafts.length} item(ns) ainda não enviado(s), fora desta conta.</p>
                 )}
+                <div className="px-4 py-3 space-y-1 text-sm bg-zinc-50/60 dark:bg-zinc-800/30">
+                  <div className="flex justify-between text-zinc-600 dark:text-zinc-400"><span>Subtotal</span><span className="tabular-nums">{formatCurrency(bill.subtotal)}</span></div>
+                  {bill.serviceFeeEnabled && (
+                    <div className="flex justify-between text-zinc-600 dark:text-zinc-400"><span>Taxa de serviço ({bill.serviceFeePercent}%)</span><span className="tabular-nums">{formatCurrency(bill.serviceFee)}</span></div>
+                  )}
+                  {bill.deliveryFee > 0 && (
+                    <div className="flex justify-between text-zinc-600 dark:text-zinc-400"><span>Taxa de entrega</span><span className="tabular-nums">{formatCurrency(bill.deliveryFee)}</span></div>
+                  )}
+                  {bill.discount > 0 && (
+                    <div className="flex justify-between text-emerald-600"><span>Desconto{detailComanda.discount_reason ? ` (${detailComanda.discount_reason})` : ''}</span><span className="tabular-nums">− {formatCurrency(bill.discount)}</span></div>
+                  )}
+                  <div className="flex flex-wrap gap-2 pt-2">
+                    <Button size="sm" variant="secondary" onClick={openCharges}><Percent size={14} /> Taxas e desconto</Button>
+                    <Button size="sm" variant="secondary" onClick={() => printPreBill({
+                      establishment, label: comandaLabel(detailComanda), customer: detailComanda.customer_name, items: sentItems, bill,
+                    })}><Printer size={14} /> Imprimir pré-conta</Button>
+                  </div>
+                </div>
               </div>
             );
           };
@@ -681,9 +1166,27 @@ export function ComandasPage() {
               <span className="flex items-center gap-1 rounded-full bg-zinc-100 dark:bg-zinc-800 px-2.5 py-1 text-zinc-600 dark:text-zinc-400">
                 <Clock size={12} /> {formatTime(detailComanda.opened_at)}
               </span>
-              {detailComanda.customer_name && (
+              <button type="button" onClick={() => setPickCustomerFor('detail')} title="Vincular cliente cadastrado"
+                className={`flex items-center gap-1 rounded-full px-2.5 py-1 ${detailComanda.customer_id ? 'bg-orange-500/15 text-orange-700 dark:text-orange-300' : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 hover:text-orange-600'}`}>
+                <User size={12} /> {detailComanda.customer_name || 'Cliente'}
+                {detailComanda.customers && loyalty.enabled && (
+                  <span className="ml-1 flex items-center gap-0.5 font-semibold"><Star size={11} /> {detailComanda.customers.loyalty_stamps}/{loyalty.stamps_needed}</span>
+                )}
+              </button>
+              {detailComanda.customers && loyalty.enabled && detailComanda.customers.loyalty_stamps >= loyalty.stamps_needed && isOpen && (
+                <button type="button" onClick={() => setRewardOpen(true)}
+                  className="flex items-center gap-1 rounded-full bg-emerald-600 px-2.5 py-1 font-semibold text-white hover:bg-emerald-700">
+                  <Gift size={12} /> Resgatar brinde
+                </button>
+              )}
+              {detailComanda.customer_phone && (
                 <span className="flex items-center gap-1 rounded-full bg-zinc-100 dark:bg-zinc-800 px-2.5 py-1 text-zinc-600 dark:text-zinc-400">
-                  <User size={12} /> {detailComanda.customer_name}
+                  <Phone size={12} /> {formatPhone(detailComanda.customer_phone)}
+                </span>
+              )}
+              {detailComanda.delivery_address && (
+                <span className="flex items-center gap-1 rounded-full bg-zinc-100 dark:bg-zinc-800 px-2.5 py-1 text-zinc-600 dark:text-zinc-400 max-w-full">
+                  <MapPin size={12} className="shrink-0" /> <span className="break-words">{detailComanda.delivery_address}</span>
                 </span>
               )}
               <button
@@ -785,8 +1288,10 @@ export function ComandasPage() {
                     </>
                   ) : (
                     <>
-                      <span className="text-sm text-zinc-500">Total da mesa</span>
-                      <span className="text-2xl font-bold text-zinc-900 dark:text-white tabular-nums">{formatCurrency(sum(sentItems))}</span>
+                      <span className="text-sm text-zinc-500">
+                        Total{bill.serviceFeeEnabled || bill.discount > 0 || bill.deliveryFee > 0 ? <span className="block text-[11px]">com taxas/desconto</span> : null}
+                      </span>
+                      <span className="text-2xl font-bold text-zinc-900 dark:text-white tabular-nums">{formatCurrency(bill.total)}</span>
                     </>
                   )}
                 </div>
@@ -801,6 +1306,16 @@ export function ComandasPage() {
               >
                 <Ban size={15} /> Cancelar comanda
               </button>
+              <div className="flex flex-wrap gap-1">
+                <button onClick={() => setTableAction('move')}
+                  className="flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800">
+                  <ArrowLeftRight size={15} /> {detailComanda.table_id ? 'Trocar mesa' : 'Levar p/ mesa'}
+                </button>
+                <button onClick={() => setTableAction('merge')}
+                  className="flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800">
+                  <Combine size={15} /> Juntar
+                </button>
+              </div>
               <div className="sm:ml-auto flex flex-col sm:flex-row gap-2">
                 {pendingRemovals.size > 0 && (
                   <button type="button" onClick={() => setReviewRemovals(true)}
@@ -1018,7 +1533,12 @@ export function ComandasPage() {
                 <div className="rounded-2xl bg-gradient-to-br from-orange-500 to-orange-700 text-white p-5 shadow-lg shadow-orange-900/20">
                   <p className="text-xs uppercase tracking-wider text-orange-100/80">Total da comanda</p>
                   <p className="text-4xl font-bold mt-1">{formatCurrency(comandaTotal)}</p>
-                  <p className="text-xs text-orange-100/80 mt-1">{items.length} {items.length === 1 ? 'item' : 'itens'}</p>
+                  <p className="text-xs text-orange-100/80 mt-1">
+                    Itens {formatCurrency(bill.subtotal)}
+                    {bill.serviceFeeEnabled && <> · serviço {formatCurrency(bill.serviceFee)}</>}
+                    {bill.deliveryFee > 0 && <> · entrega {formatCurrency(bill.deliveryFee)}</>}
+                    {bill.discount > 0 && <> · desconto −{formatCurrency(bill.discount)}</>}
+                  </p>
                 </div>
 
                 <section className="rounded-2xl border border-zinc-200 dark:border-zinc-700 p-4 space-y-4">
@@ -1134,7 +1654,12 @@ export function ComandasPage() {
                   <div className={`h-full transition-all ${remaining > 0 ? 'bg-amber-500' : 'bg-emerald-500'}`} style={{ width: `${progress}%` }} />
                 </div>
               </div>
-              <div className="flex justify-end gap-2">
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                <label className="mr-auto flex items-center gap-2 text-sm text-zinc-600 dark:text-zinc-300 select-none">
+                  <input type="checkbox" checked={printReceiptAfter} onChange={(e) => setPrintReceiptAfter(e.target.checked)}
+                    className="rounded border-zinc-300 text-orange-600 focus:ring-orange-500" />
+                  <Printer size={14} /> Imprimir recibo
+                </label>
                 <Button variant="secondary" onClick={() => setPaymentOpen(false)}>Voltar</Button>
                 <Button variant="success" onClick={handleConfirmPayment} disabled={closing || remaining > 0}>
                   {closing ? <Loader2 size={16} className="animate-spin" /> : <CheckCircle2 size={16} />}

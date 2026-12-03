@@ -13,6 +13,7 @@ import { ProductsPage } from './pages/ProductsPage';
 import { StockPage } from './pages/StockPage';
 import { ReportsPage } from './pages/ReportsPage';
 import { UsersPage } from './pages/UsersPage';
+import { CustomersPage } from './pages/CustomersPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { getSetting } from './services/settingsService';
 
@@ -28,6 +29,7 @@ const TITLES: Record<PageKey, string> = {
   stock: 'Estoque',
   reports: 'Relatórios',
   users: 'Usuários',
+  customers: 'Clientes',
   settings: 'Configurações',
 };
 
@@ -79,6 +81,7 @@ function Shell() {
             {page === 'stock' && <StockPage />}
             {page === 'reports' && <ReportsPage />}
             {page === 'users' && <UsersPage />}
+            {page === 'customers' && <CustomersPage />}
             {page === 'settings' && <SettingsPage />}
           </main>
           <footer className="px-6 py-3 text-xs text-zinc-400 print:hidden">

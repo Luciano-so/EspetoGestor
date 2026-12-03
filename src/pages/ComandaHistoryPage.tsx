@@ -5,7 +5,7 @@ import {
 } from 'lucide-react';
 import { Modal } from '../components/ui/Modal';
 import { formatCurrency, formatDateTime, formatTime } from '../lib/format';
-import { listComandaHistory, getComandaLog, type ComandaHistoryRow, type HistoryStatus } from '../services/comandaService';
+import { listComandaHistory, getComandaLog, comandaLabel, type ComandaHistoryRow, type HistoryStatus } from '../services/comandaService';
 import { PAYMENT_METHOD_LABELS, PREP_SECTOR_LABELS, PREP_STATUS_LABELS, type ComandaEvent, type ComandaItem } from '../lib/types';
 
 function localDate(d = new Date()): string {
@@ -69,7 +69,7 @@ export function ComandaHistoryPage() {
     const q = search.trim().toLowerCase();
     if (!q) return rows;
     return rows.filter((c) =>
-      String(c.dining_tables?.number ?? '').includes(q) ||
+      String(c.dining_tables?.number ?? '').includes(q) || (c.label ?? '').toLowerCase().includes(q) ||
       (c.customer_name ?? '').toLowerCase().includes(q) ||
       (c.notes ?? '').toLowerCase().includes(q));
   }, [rows, search]);
@@ -167,7 +167,7 @@ export function ComandaHistoryPage() {
                     <tr key={c.id} onClick={() => openDetail(c)}
                       className="cursor-pointer hover:bg-orange-50 dark:hover:bg-orange-500/5">
                       <td className="px-4 py-3 font-semibold whitespace-nowrap">
-                        Mesa {c.dining_tables?.number ?? '?'}
+                        {comandaLabel(c)}
                         {c.customer_name && <span className="block text-xs font-normal text-zinc-500">{c.customer_name}</span>}
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap">{formatDateTime(c.opened_at)}</td>
@@ -188,7 +188,7 @@ export function ComandaHistoryPage() {
 
       {/* Detalhe */}
       <Modal open={!!selected} onClose={() => setSelected(null)} wide
-        title={selected ? `Mesa ${selected.dining_tables?.number ?? '?'} — ${formatDateTime(selected.opened_at)}` : ''}>
+        title={selected ? `${comandaLabel(selected)} — ${formatDateTime(selected.opened_at)}` : ''}>
         {selected && (
           <div className="space-y-5">
             <div className="flex flex-wrap gap-2 text-xs">

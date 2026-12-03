@@ -5,6 +5,7 @@ interface ComandaRef {
   id: string;
   status: string;
   customer_name: string | null;
+  label?: string | null;
   dining_tables: { number: number } | null;
 }
 
@@ -19,7 +20,7 @@ export interface StageOrder extends ItemStage {
   comanda_items: ProductionItem;
 }
 
-const ITEM_SELECT = '*, comandas(id, status, customer_name, dining_tables(number)), comanda_item_stages(id, sector, status, finished_at)';
+const ITEM_SELECT = '*, comandas(id, status, customer_name, label, dining_tables(number)), comanda_item_stages(id, sector, status, finished_at)';
 const STAGE_SELECT = `*, comanda_items!inner(${ITEM_SELECT})`;
 
 function startOfToday(): string {
@@ -40,6 +41,7 @@ export interface ProductionAlert {
   sector: StageSector;
   kind: 'comanda_cancelled' | 'item_removed';
   table_number: number | null;
+  comanda_label?: string | null;
   customer_name: string | null;
   product_name: string;
   variant_label: string | null;

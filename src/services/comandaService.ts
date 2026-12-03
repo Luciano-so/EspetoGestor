@@ -1,5 +1,24 @@
 import { supabase } from '../lib/supabase';
-import type { Comanda, ComandaEvent, ComandaItem, Product, SalePayment, TableWithState } from '../lib/types';
+import type { Comanda, ComandaEvent, ComandaItem, OrderType, Product, SalePayment, TableWithState } from '../lib/types';
+
+const BOARD_SELECT = '*, comanda_items(*), comanda_orders(*), customers(id, name, phone, loyalty_stamps)';
+
+/** Mesas (com a comanda aberta de cada uma) e as vendas sem mesa (balcão, viagem, delivery). */
+export async function listBoard(): Promise<{ tables: TableWithState[]; others: Comanda[] }> {
+  const [tRes, cRes] = await Promise.all([
+    supabase.from('dining_tables').select('*').eq('active', true).order('number'),
+    supabase.from('comandas').select(BOARD_SELECT).in('status', ['open', 'awaiting_payment']).order('opened_at', { ascending: true }),
+  ]);
+  if (tRes.error) throw new Error('Erro ao carregar mesas: ' + tRes.error.message);
+  if (cRes.error) throw new Error('Erro ao carregar comandas: ' + cRes.error.message);
+  const all = (cRes.data ?? []) as Comanda[];
+  const byTable = new Map<string, Comanda>();
+  for (const c of all) if (c.table_id && !byTable.has(c.table_id)) byTable.set(c.table_id, c);
+  return {
+    tables: (tRes.data ?? []).map((t) => ({ ...t, comanda: byTable.get(t.id) ?? null })),
+    others: all.filter((c) => !c.table_id),
+  };
+}
 
 export async function listTables(): Promise<TableWithState[]> {
   const { data: tables, error: tError } = await supabase
@@ -18,7 +37,7 @@ export async function listTables(): Promise<TableWithState[]> {
 
   const byTable = new Map<string, Comanda>();
   for (const c of (openComandas ?? []) as Comanda[]) {
-    if (!byTable.has(c.table_id)) byTable.set(c.table_id, c);
+    if (c.table_id && !byTable.has(c.table_id)) byTable.set(c.table_id, c);
   }
 
   return (tables ?? []).map((t) => ({
@@ -28,24 +47,35 @@ export async function listTables(): Promise<TableWithState[]> {
 }
 
 export async function openComanda(input: {
-  tableId: string;
+  tableId?: string | null;
+  orderType?: OrderType;
   customerName: string;
+  customerId?: string | null;
+  customerPhone?: string | null;
+  deliveryAddress?: string | null;
   notes: string;
   userId: string;
 }): Promise<Comanda> {
-  const { data: existing, error: exError } = await supabase
-    .from('comandas')
-    .select('id')
-    .eq('table_id', input.tableId)
-    .in('status', ['open', 'awaiting_payment'])
-    .maybeSingle();
-  if (exError) throw new Error('Erro ao verificar mesa: ' + exError.message);
-  if (existing) throw new Error('Esta mesa já possui uma comanda aberta');
+  const orderType = input.orderType ?? 'table';
+  if (orderType === 'table') {
+    const { data: existing, error: exError } = await supabase
+      .from('comandas')
+      .select('id')
+      .eq('table_id', input.tableId!)
+      .in('status', ['open', 'awaiting_payment'])
+      .maybeSingle();
+    if (exError) throw new Error('Erro ao verificar mesa: ' + exError.message);
+    if (existing) throw new Error('Esta mesa já possui uma comanda aberta');
+  }
 
   const { data, error } = await supabase
     .from('comandas')
     .insert({
-      table_id: input.tableId,
+      table_id: orderType === 'table' ? input.tableId : null,
+      order_type: orderType,
+      customer_id: input.customerId || null,
+      customer_phone: input.customerPhone?.trim() || null,
+      delivery_address: input.deliveryAddress?.trim() || null,
       customer_name: input.customerName || null,
       notes: input.notes || null,
       opened_by: input.userId,
@@ -169,7 +199,7 @@ export async function listComandaHistory(input: {
   end.setDate(end.getDate() + 1);
   let query = supabase
     .from('comandas')
-    .select('*, dining_tables(number), sales(total, payments, created_at), comanda_items(quantity, total), app_users!comandas_opened_by_fkey(name)')
+    .select('*, dining_tables(number), customers(id, name, phone, loyalty_stamps), sales(total, payments, created_at, subtotal, service_fee, discount, delivery_fee), comanda_items(quantity, total), app_users!comandas_opened_by_fkey(name)')
     .gte('opened_at', start.toISOString())
     .lt('opened_at', end.toISOString())
     .order('opened_at', { ascending: false })
@@ -204,4 +234,77 @@ export async function addTable(seats = 4): Promise<number> {
   const { error } = await supabase.from('dining_tables').insert({ number, seats });
   if (error) throw new Error('Erro ao adicionar mesa: ' + error.message);
   return number;
+}
+
+export interface Bill {
+  subtotal: number;
+  serviceFee: number;
+  serviceFeePercent: number;
+  serviceFeeEnabled: boolean;
+  deliveryFee: number;
+  discount: number;
+  total: number;
+}
+
+/** Mesmo cálculo de comanda_bill() no banco: itens enviados + taxa de serviço + entrega − desconto. */
+export function computeBill(c: Comanda | null, items: Pick<ComandaItem, 'total' | 'prep_status'>[]): Bill {
+  const subtotal = round2(items.filter((i) => i.prep_status !== 'draft').reduce((a, i) => a + Number(i.total), 0));
+  const enabled = !!c?.service_fee_enabled;
+  const pct = Number(c?.service_fee_percent ?? 10);
+  const serviceFee = enabled ? round2((subtotal * pct) / 100) : 0;
+  const deliveryFee = Number(c?.delivery_fee ?? 0);
+  const discount = Math.min(Number(c?.discount_amount ?? 0), subtotal + serviceFee + deliveryFee);
+  return {
+    subtotal, serviceFee, serviceFeePercent: pct, serviceFeeEnabled: enabled, deliveryFee, discount,
+    total: round2(Math.max(0, subtotal + serviceFee + deliveryFee - discount)),
+  };
+}
+
+function round2(n: number): number {
+  return Math.round(n * 100) / 100;
+}
+
+export async function setComandaCharges(input: {
+  comandaId: string; serviceFeeEnabled: boolean; discount: number; discountReason: string; deliveryFee: number;
+}): Promise<void> {
+  const { error } = await supabase.rpc('set_comanda_charges', {
+    p_comanda_id: input.comandaId,
+    p_service_fee_enabled: input.serviceFeeEnabled,
+    p_discount_amount: input.discount,
+    p_discount_reason: input.discountReason,
+    p_delivery_fee: input.deliveryFee,
+  });
+  if (error) throw new Error(error.message);
+}
+
+export async function setItemCourtesy(itemId: string, on: boolean, reason: string): Promise<void> {
+  const { error } = await supabase.rpc('set_item_courtesy', { p_item_id: itemId, p_on: on, p_reason: reason });
+  if (error) throw new Error(error.message);
+}
+
+export async function moveComanda(comandaId: string, tableId: string): Promise<void> {
+  const { error } = await supabase.rpc('move_comanda', { p_comanda_id: comandaId, p_table_id: tableId });
+  if (error) throw new Error(error.message);
+}
+
+export async function mergeComandas(sourceId: string, targetId: string): Promise<void> {
+  const { error } = await supabase.rpc('merge_comandas', { p_source_id: sourceId, p_target_id: targetId });
+  if (error) throw new Error(error.message);
+}
+
+export async function redeemLoyaltyReward(comandaId: string, productId: string): Promise<void> {
+  const { error } = await supabase.rpc('redeem_loyalty_reward', { p_comanda_id: comandaId, p_product_id: productId });
+  if (error) throw new Error(error.message);
+}
+
+export async function linkComandaCustomer(comandaId: string, customer: { id: string; name: string; phone: string | null } | null): Promise<void> {
+  const { error } = await supabase.from('comandas').update(customer
+    ? { customer_id: customer.id, customer_name: customer.name, customer_phone: customer.phone }
+    : { customer_id: null }).eq('id', comandaId);
+  if (error) throw new Error('Erro ao vincular cliente: ' + error.message);
+}
+
+/** Nome para exibir: "Mesa 3", "Balcão #12", "Delivery #5". */
+export function comandaLabel(c: { label?: string | null; dining_tables?: { number: number } | null } | null | undefined): string {
+  return c?.label || (c?.dining_tables ? `Mesa ${c.dining_tables.number}` : 'Comanda');
 }

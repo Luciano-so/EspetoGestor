@@ -119,7 +119,7 @@ export function ProductionPanelPage({ sector }: { sector: StageSector }) {
               <span className="rounded bg-red-600 px-1.5 py-0.5 text-[11px] font-bold uppercase text-white">
                 {a.kind === 'item_removed' ? 'Item removido' : 'Comanda cancelada'}
               </span>
-              <span className="font-extrabold text-zinc-900 dark:text-white">Mesa {a.table_number ?? '?'}</span>
+              <span className="font-extrabold text-zinc-900 dark:text-white">{a.comanda_label ?? `Mesa ${a.table_number ?? '?'}`}</span>
               <span className="text-sm font-semibold text-zinc-800 dark:text-zinc-200">
                 {fmtQty(a.quantity)}× {baseName(a.product_name, a.variant_label)}
                 {a.variant_label && <span className="ml-1 text-orange-600 dark:text-orange-400">({a.variant_label})</span>}
@@ -181,7 +181,7 @@ function StageCard({ stage, sector, now, busy, onMove }: {
   onMove: (s: StageOrder, status: StageStatus) => void;
 }) {
   const item = stage.comanda_items;
-  const table = item.comandas?.dining_tables?.number;
+  const table = item.comandas?.label ?? `Mesa ${item.comandas?.dining_tables?.number ?? '?'}`;
   const waited = minutesSince(item.created_at, now);
   const tone = stage.status === 'done' ? waitTone(0) : waitTone(waited);
   const other = item.comanda_item_stages.find((s) => s.sector !== sector);
@@ -192,7 +192,7 @@ function StageCard({ stage, sector, now, busy, onMove }: {
   return (
     <article className={`rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 px-2.5 py-2 ${tone.card}`}>
       <div className="flex items-center gap-2">
-        <span className="text-sm font-extrabold text-zinc-900 dark:text-white whitespace-nowrap">Mesa {table ?? '?'}</span>
+        <span className="text-sm font-extrabold text-zinc-900 dark:text-white whitespace-nowrap">{table}</span>
         {tone.late && <span className="rounded bg-red-600 px-1.5 text-[10px] font-bold uppercase text-white">Atrasado</span>}
         {other && (
           <span className={`rounded-full px-1.5 py-px text-[10px] font-semibold whitespace-nowrap ${STAGE_CHIP[other.status]}`}

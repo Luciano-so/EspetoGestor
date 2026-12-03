@@ -91,7 +91,7 @@ export function DeliveryPage() {
                 className={`rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 shadow-sm p-4 ${tone.card}`}>
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <p className="text-2xl font-extrabold leading-tight text-zinc-900 dark:text-white">Mesa {item.comandas?.dining_tables?.number ?? '?'}</p>
+                    <p className="text-2xl font-extrabold leading-tight text-zinc-900 dark:text-white">{item.comandas?.label ?? `Mesa ${item.comandas?.dining_tables?.number ?? '?'}`}</p>
                     {item.comandas?.customer_name && <p className="text-xs text-zinc-500 truncate">{item.comandas.customer_name}</p>}
                   </div>
                   <div className={`text-right ${tone.text}`}>
@@ -152,7 +152,7 @@ function DeliveredTable({ items }: { items: ProductionItem[] }) {
               : null;
             return (
               <tr key={i.id}>
-                <td className="px-4 py-2.5 font-semibold">Mesa {i.comandas?.dining_tables?.number ?? '?'}</td>
+                <td className="px-4 py-2.5 font-semibold">{i.comandas?.label ?? `Mesa ${i.comandas?.dining_tables?.number ?? '?'}`}</td>
                 <td className="px-4 py-2.5">{fmtQty(i.quantity)}× {i.product_name}{i.option_label && <span className="text-zinc-500"> — {i.option_label}</span>}</td>
                 <td className="px-4 py-2.5 tabular-nums">{formatTime(i.created_at)}</td>
                 <td className="px-4 py-2.5 tabular-nums hidden sm:table-cell">{formatTime(i.ready_at)}</td>
