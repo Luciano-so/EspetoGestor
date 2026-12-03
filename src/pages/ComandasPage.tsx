@@ -364,7 +364,8 @@ export function ComandasPage() {
     }
   }
 
-  const activeProducts = products;
+  // Na mesa só aparecem produtos à venda (itens só de estoque ficam de fora)
+  const activeProducts = products.filter((p) => p.sellable !== false);
   const [addingTable, setAddingTable] = useState(false);
 
   async function handleAddTable() {

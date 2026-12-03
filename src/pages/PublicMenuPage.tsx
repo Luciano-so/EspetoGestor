@@ -9,6 +9,7 @@ interface MenuProduct {
   name: string;
   description: string | null;
   price: number;
+  out_of_stock?: boolean;
   variants: MenuVariant[];
   options: string[];
 }
@@ -30,6 +31,14 @@ function slug(s: string): string {
 function displayName(product: string, category: string): string {
   if (category === 'Espetinho' && /^espetinho\s+/i.test(product)) return product.replace(/^espetinho\s+/i, '');
   return product;
+}
+
+function Unavailable() {
+  return (
+    <span className="ml-1.5 inline-block rounded-full bg-zinc-200 dark:bg-zinc-700 px-2 py-0.5 align-middle text-[10px] font-bold uppercase tracking-wide text-zinc-600 dark:text-zinc-300">
+      Indisponível
+    </span>
+  );
 }
 
 /**
@@ -173,9 +182,9 @@ export function PublicMenuPage() {
               if (!shared && c.products.every((p) => p.variants.length === 0)) return (
                 <div className="rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 shadow-sm divide-y divide-zinc-100 dark:divide-zinc-800">
                   {c.products.map((p) => (
-                    <div key={p.id} className="flex items-start justify-between gap-3 px-4 py-2.5">
+                    <div key={p.id} className={`flex items-start justify-between gap-3 px-4 py-2.5 ${p.out_of_stock ? 'opacity-50' : ''}`}>
                       <div className="min-w-0">
-                        <p className="text-sm font-semibold leading-snug">{displayName(p.name, c.name)}</p>
+                        <p className="text-sm font-semibold leading-snug">{displayName(p.name, c.name)}{p.out_of_stock && <Unavailable />}</p>
                         {(p.description || p.options.length > 0) && (
                           <p className="text-xs text-zinc-500 dark:text-zinc-400">
                             {p.description}
@@ -184,7 +193,7 @@ export function PublicMenuPage() {
                           </p>
                         )}
                       </div>
-                      <span className="shrink-0 whitespace-nowrap text-sm font-bold tabular-nums text-orange-600 dark:text-orange-500">{formatCurrency(p.price)}</span>
+                      <span className={`shrink-0 whitespace-nowrap text-sm font-bold tabular-nums ${p.out_of_stock ? 'text-zinc-400 line-through' : 'text-orange-600 dark:text-orange-500'}`}>{formatCurrency(p.price)}</span>
                     </div>
                   ))}
                 </div>
@@ -192,10 +201,10 @@ export function PublicMenuPage() {
               if (!shared) return (
             <div className="space-y-3">
                 {c.products.map((p) => (
-                  <article key={p.id} className="rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-4 shadow-sm">
+                  <article key={p.id} className={`rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-4 shadow-sm ${p.out_of_stock ? 'opacity-50' : ''}`}>
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
-                        <h3 className="text-base font-semibold leading-snug">{displayName(p.name, c.name)}</h3>
+                        <h3 className="text-base font-semibold leading-snug">{displayName(p.name, c.name)}{p.out_of_stock && <Unavailable />}</h3>
                         {p.description && <p className="mt-0.5 text-sm text-zinc-500 dark:text-zinc-400">{p.description}</p>}
                       </div>
                       {p.variants.length === 0 && (
@@ -242,10 +251,10 @@ export function PublicMenuPage() {
                       {shared.map((v) => <span key={v.name} className="text-right">{v.name}</span>)}
                     </div>
                     {c.products.map((p) => (
-                      <div key={p.id} className="border-b last:border-0 border-zinc-100 dark:border-zinc-800 px-4 py-2.5">
+                      <div key={p.id} className={`border-b last:border-0 border-zinc-100 dark:border-zinc-800 px-4 py-2.5 ${p.out_of_stock ? 'opacity-50' : ''}`}>
                         <div className="grid items-center gap-x-2"
                           style={{ gridTemplateColumns: `minmax(0,1fr) repeat(${shared.length}, 4.25rem)` }}>
-                          <span className="text-sm font-semibold leading-snug">{displayName(p.name, c.name)}</span>
+                          <span className="text-sm font-semibold leading-snug">{displayName(p.name, c.name)}{p.out_of_stock && <Unavailable />}</span>
                           {shared.map((sv) => {
                             const v = p.variants.find((x) => x.name === sv.name);
                             return (

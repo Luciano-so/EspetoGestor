@@ -32,6 +32,8 @@ export interface Product {
   description?: string | null;
   track_stock: boolean;
   active: boolean;
+  sellable?: boolean;
+  show_on_menu?: boolean;
   deleted_at: string | null;
   created_at: string;
   updated_at: string;

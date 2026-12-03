@@ -23,6 +23,8 @@ interface FormState {
   min_stock: string;
   track_stock: boolean;
   active: boolean;
+  sellable: boolean;
+  show_on_menu: boolean;
   options: string[];
   variants: { name: string; price: string; prep_flow: PrepFlow | ''; description: string }[];
   description: string;
@@ -38,7 +40,7 @@ const OPTION_PRESETS: { name: string; options: string[] }[] = [
 
 const emptyForm: FormState = {
   name: '', category_id: '', unit: 'un', sale_price: '', cost_price: '',
-  current_stock: '0', min_stock: '0', track_stock: true, active: true, options: [], variants: [], prep_sector: '', prep_flow: 'none', description: '',
+  current_stock: '0', min_stock: '0', track_stock: true, active: true, sellable: true, show_on_menu: true, options: [], variants: [], prep_sector: '', prep_flow: 'none', description: '',
 };
 
 const VARIANT_PRESET = ['Avulso', 'Simples', 'Completo'];
@@ -116,6 +118,8 @@ export function ProductsPage() {
       min_stock: String(p.min_stock),
       track_stock: p.track_stock,
       active: p.active,
+      sellable: p.sellable ?? true,
+      show_on_menu: p.show_on_menu ?? true,
       options: (p.product_options ?? []).map((o) => o.label),
       variants: (p.product_variants ?? []).map((v) => ({ name: v.name, price: String(v.price), prep_flow: v.prep_flow ?? '', description: v.description ?? '' })),
       description: p.description ?? '',
@@ -172,6 +176,8 @@ export function ProductsPage() {
       min_stock: minStock,
       track_stock: form.track_stock,
       active: form.active,
+      sellable: form.sellable,
+      show_on_menu: form.sellable && form.show_on_menu,
       prep_sector: form.prep_sector,
       prep_flow: form.prep_flow,
       description: form.description.trim() || null,
@@ -260,7 +266,11 @@ export function ProductsPage() {
                 <div key={p.id} className="px-4 py-3">
                   <div className="flex items-start gap-2">
                     <div className="flex-1 min-w-0">
-                      <p className="font-semibold leading-snug text-zinc-900 dark:text-white">{p.name}</p>
+                      <p className="font-semibold leading-snug text-zinc-900 dark:text-white">
+                        {p.name}
+                        {p.sellable === false && <span className="ml-1.5 rounded bg-zinc-200 dark:bg-zinc-700 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-zinc-600 dark:text-zinc-300">Só estoque</span>}
+                        {p.sellable !== false && p.show_on_menu === false && <span className="ml-1.5 rounded bg-zinc-200 dark:bg-zinc-700 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-zinc-600 dark:text-zinc-300">Fora do cardápio</span>}
+                      </p>
                       <p className="text-xs text-zinc-500">
                         {p.product_categories?.name ?? 'Sem categoria'}
                         {p.prep_flow && p.prep_flow !== 'none' && <> · {PREP_FLOW_LABELS[p.prep_flow]}</>}
@@ -311,6 +321,8 @@ export function ProductsPage() {
                     <tr key={p.id} className="text-zinc-800 dark:text-zinc-200">
                       <td className="px-4 py-3 font-medium">
                         {p.name}
+                        {p.sellable === false && <span className="ml-2 rounded bg-zinc-200 dark:bg-zinc-700 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-zinc-600 dark:text-zinc-300">Só estoque</span>}
+                        {p.sellable !== false && p.show_on_menu === false && <span className="ml-2 rounded bg-zinc-200 dark:bg-zinc-700 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-zinc-600 dark:text-zinc-300">Fora do cardápio</span>}
                         {(p.product_options?.length ?? 0) > 0 && (
                           <span className="block text-xs font-normal text-zinc-500 truncate max-w-[16rem]">
                             {p.product_options!.map((o) => o.label).join(' · ')}
@@ -574,6 +586,21 @@ export function ProductsPage() {
             <label className="flex items-center gap-2 text-sm text-zinc-700 dark:text-zinc-300">
               <input type="checkbox" checked={form.active} onChange={(e) => setForm({ ...form, active: e.target.checked })} className="accent-orange-600" />
               Produto ativo
+            </label>
+          </div>
+
+          <div className="rounded-xl border border-zinc-200 dark:border-zinc-700 p-3 space-y-2">
+            <p className="text-sm font-medium text-zinc-700 dark:text-zinc-300">Onde o produto aparece</p>
+            <label className="flex items-start gap-2 text-sm text-zinc-700 dark:text-zinc-300">
+              <input type="checkbox" checked={form.sellable} onChange={(e) => setForm({ ...form, sellable: e.target.checked })} className="mt-0.5 accent-orange-600" />
+              <span>Vender este produto <span className="block text-xs text-zinc-500">Aparece na mesa para lançar. Desmarque para itens só de controle de estoque (insumos).</span></span>
+            </label>
+            <label className={`flex items-start gap-2 text-sm text-zinc-700 dark:text-zinc-300 ${form.sellable ? '' : 'opacity-50'}`}>
+              <input type="checkbox" checked={form.sellable && form.show_on_menu} disabled={!form.sellable}
+                onChange={(e) => setForm({ ...form, show_on_menu: e.target.checked })} className="mt-0.5 accent-orange-600" />
+              <span>Mostrar no cardápio online
+                <span className="block text-xs text-zinc-500">Sem estoque, continua aparecendo como "Indisponível".</span>
+              </span>
             </label>
           </div>
 

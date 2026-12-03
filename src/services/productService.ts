@@ -69,6 +69,8 @@ export async function createProduct(input: {
   min_stock: number;
   track_stock: boolean;
   active: boolean;
+  sellable: boolean;
+  show_on_menu: boolean;
   prep_sector: string;
   prep_flow: string;
   description: string | null;
