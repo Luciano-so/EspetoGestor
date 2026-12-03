@@ -1,0 +1,6 @@
+# As funções validam a sessão por conta própria; a chave publishable (sb_publishable_...) não é um JWT.
+[functions.login]
+verify_jwt = false
+
+[functions.admin-users]
+verify_jwt = false
