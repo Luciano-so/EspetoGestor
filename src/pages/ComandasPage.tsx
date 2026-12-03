@@ -685,7 +685,7 @@ export function ComandasPage() {
       {/* Cancel modal */}
       <Modal open={!!cancelTarget} onClose={() => setCancelTarget(null)} title="Cancelar comanda">
         <div className="space-y-4">
-          <div className="rounded-lg bg-amber-50 border border-amber-200 text-amber-800 px-3 py-2.5 text-sm">
+          <div className="rounded-lg bg-amber-50 border border-amber-200 text-amber-800 dark:bg-amber-500/10 dark:border-amber-500/30 dark:text-amber-300 px-3 py-2.5 text-sm">
             O cancelamento exige justificativa e ficará registrado no histórico.
           </div>
           <Textarea label="Justificativa *" value={cancelReason} onChange={(e) => setCancelReason(e.target.value)} rows={3} placeholder="Ex.: cliente desistiu do pedido" />

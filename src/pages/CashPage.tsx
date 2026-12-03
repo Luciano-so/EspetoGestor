@@ -248,9 +248,9 @@ export function CashPage() {
                       <td className="px-4 py-2.5 whitespace-nowrap text-zinc-500">{formatDateTime(m.created_at)}</td>
                       <td className="px-4 py-2.5">
                         <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
-                          m.type.startsWith('sale') ? 'bg-emerald-100 text-emerald-700'
+                          m.type.startsWith('sale') ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400'
                           : m.type === 'entry' ? 'bg-sky-100 text-sky-700'
-                          : 'bg-amber-100 text-amber-700'}`}>
+                          : 'bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-400'}`}>
                           {movementLabel[m.type]}
                         </span>
                       </td>
@@ -272,7 +272,7 @@ export function CashPage() {
             return (
               <div key={s.id} className="bg-white dark:bg-zinc-900 rounded-xl border border-zinc-200 dark:border-zinc-800 p-4 shadow-sm">
                 <div className="flex flex-wrap items-center gap-3">
-                  <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${s.status === 'open' ? 'bg-emerald-100 text-emerald-700' : 'bg-zinc-200 text-zinc-600'}`}>
+                  <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${s.status === 'open' ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400' : 'bg-zinc-200 text-zinc-600 dark:bg-zinc-700 dark:text-zinc-300'}`}>
                     {s.status === 'open' ? 'Aberto' : 'Fechado'}
                   </span>
                   <span className="text-sm text-zinc-600 dark:text-zinc-400">

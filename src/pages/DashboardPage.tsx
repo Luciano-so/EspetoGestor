@@ -106,7 +106,7 @@ export function DashboardPage() {
   }
   if (error || !data) {
     return (
-      <div className="rounded-xl bg-red-50 border border-red-200 text-red-700 px-4 py-3 text-sm">
+      <div className="rounded-xl bg-red-50 border border-red-200 text-red-700 dark:bg-red-500/10 dark:border-red-500/30 dark:text-red-400 px-4 py-3 text-sm">
         {error ?? 'Erro ao carregar dados'}
       </div>
     );

@@ -208,7 +208,7 @@ export function UsersPage() {
                         onClick={() => toggleActive(u)}
                         disabled={u.id === currentUser?.id}
                         className={`rounded-full px-2.5 py-0.5 text-xs font-semibold transition-opacity disabled:opacity-60 ${
-                          u.active ? 'bg-emerald-100 text-emerald-700 hover:opacity-80' : 'bg-zinc-200 text-zinc-600 hover:opacity-80'}`}
+                          u.active ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400 hover:opacity-80' : 'bg-zinc-200 text-zinc-600 dark:bg-zinc-700 dark:text-zinc-300 hover:opacity-80'}`}
                       >
                         {u.active ? 'Ativo' : 'Inativo'}
                       </button>
@@ -267,7 +267,7 @@ export function UsersPage() {
             </label>
           )}
 
-          {error && <div className="rounded-lg bg-red-50 border border-red-200 text-red-700 px-3 py-2 text-sm">{error}</div>}
+          {error && <div className="rounded-lg bg-red-50 border border-red-200 text-red-700 dark:bg-red-500/10 dark:border-red-500/30 dark:text-red-400 px-3 py-2 text-sm">{error}</div>}
 
           <div className="flex justify-end gap-2">
             <Button type="button" variant="secondary" onClick={() => setModalOpen(false)}>Cancelar</Button>
@@ -284,7 +284,7 @@ export function UsersPage() {
             onChange={(e) => setPwd({ ...pwd, password: e.target.value })} hint="Mínimo de 6 caracteres" />
           <Input label="Confirmar nova senha *" type="password" autoComplete="new-password" value={pwd.confirm}
             onChange={(e) => setPwd({ ...pwd, confirm: e.target.value })} />
-          {pwdError && <div className="rounded-lg bg-red-50 border border-red-200 text-red-700 px-3 py-2 text-sm">{pwdError}</div>}
+          {pwdError && <div className="rounded-lg bg-red-50 border border-red-200 text-red-700 dark:bg-red-500/10 dark:border-red-500/30 dark:text-red-400 px-3 py-2 text-sm">{pwdError}</div>}
           <div className="flex justify-end gap-2">
             <Button type="button" variant="secondary" onClick={() => setPwdUser(null)}>Cancelar</Button>
             <Button type="submit" disabled={saving}>
