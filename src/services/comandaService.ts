@@ -11,7 +11,7 @@ export async function listTables(): Promise<TableWithState[]> {
 
   const { data: openComandas, error: cError } = await supabase
     .from('comandas')
-    .select('*, comanda_items(*)')
+    .select('*, comanda_items(*), comanda_orders(*)')
     .in('status', ['open', 'awaiting_payment'])
     .order('opened_at', { ascending: false });
   if (cError) throw new Error('Erro ao carregar comandas: ' + cError.message);
@@ -95,6 +95,13 @@ export async function updateComandaItemNotes(itemId: string, notes: string, opti
   if (optionLabel !== undefined) update.option_label = optionLabel || null;
   const { error } = await supabase.from('comanda_items').update(update).eq('id', itemId);
   if (error) throw new Error('Erro ao salvar observação do item: ' + error.message);
+}
+
+/** Envia os itens não enviados da comanda para a produção, criando o próximo pedido (#1, #2, ...). */
+export async function sendComandaOrder(comandaId: string): Promise<{ number: number; items: number }> {
+  const { data, error } = await supabase.rpc('send_comanda_order', { p_comanda_id: comandaId });
+  if (error) throw new Error(error.message);
+  return data as { number: number; items: number };
 }
 
 export async function deleteComandaItem(itemId: string): Promise<void> {

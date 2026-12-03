@@ -39,6 +39,12 @@ BEGIN
   VALUES (v_comanda, v_carne, 'Espetinho Carne Bovina (Simples)', 22, 2, 44, 'Simples')
   RETURNING id INTO v_simples;
 
+  -- Lançado fica como rascunho: nada na produção até enviar
+  SELECT prep_status INTO v_status FROM comanda_items WHERE id = v_simples;
+  ASSERT v_status = 'draft', 'C1: lançamento deveria ficar como rascunho, veio ' || v_status;
+  ASSERT (SELECT count(*) FROM comanda_item_stages WHERE comanda_item_id = v_simples) = 0, 'C1: rascunho não pode ir para a produção';
+  PERFORM send_comanda_order(v_comanda);
+
   SELECT prep_status INTO v_status FROM comanda_items WHERE id = v_simples;
   ASSERT v_status = 'waiting_production', 'C1: simples deveria começar Aguardando produção, veio ' || v_status;
   SELECT id INTO v_grill FROM comanda_item_stages WHERE comanda_item_id = v_simples AND sector = 'grill';
@@ -83,6 +89,7 @@ BEGIN
   INSERT INTO comanda_items (comanda_id, product_id, product_name, unit_price, quantity, total, variant_label)
   VALUES (v_comanda, v_carne, 'Espetinho Carne Bovina (Completo)', 30, 1, 30, 'Completo')
   RETURNING id INTO v_completo;
+  PERFORM send_comanda_order(v_comanda);
 
   SELECT count(*) INTO v_n FROM comanda_item_stages WHERE comanda_item_id = v_completo AND sector = 'kitchen';
   ASSERT v_n = 0, 'C2: completo não deveria criar tarefa para a cozinha';
@@ -101,6 +108,9 @@ BEGIN
   INSERT INTO comanda_items (comanda_id, product_id, product_name, unit_price, quantity, total)
   VALUES (v_comanda, v_refri, 'Refrigerante Lata', 6, 2, 12)
   RETURNING id INTO v_bebida;
+  PERFORM send_comanda_order(v_comanda);
+  ASSERT (SELECT count(*) FROM comanda_orders WHERE comanda_id = v_comanda) = 3, 'C3: deveriam existir 3 pedidos (#1, #2, #3)';
+  ASSERT (SELECT number FROM comanda_orders o JOIN comanda_items i ON i.order_id = o.id WHERE i.id = v_bebida) = 3, 'C3: bebida deveria estar no Pedido #3';
 
   SELECT prep_status INTO v_status FROM comanda_items WHERE id = v_bebida;
   ASSERT v_status = 'none', 'C3: bebida não deveria ter produção, veio ' || v_status;
@@ -156,6 +166,7 @@ BEGIN
     SELECT c, id, 'Espetinho Frango (Simples)', 22, 2, 44, 'Simples' FROM products WHERE name = 'Espetinho Frango' RETURNING id INTO a;
   INSERT INTO comanda_items (comanda_id, product_id, product_name, unit_price, quantity, total, variant_label)
     SELECT c, id, 'Espetinho Frango (Completo)', 30, 1, 30, 'Completo' FROM products WHERE name = 'Espetinho Frango' RETURNING id INTO b;
+  PERFORM send_comanda_order(c);
   SELECT id INTO sa FROM comanda_item_stages WHERE comanda_item_id = a AND sector = 'grill';
   PERFORM set_stage_status(sa, 'grill', 'in_progress');
   DELETE FROM comanda_items WHERE id = a;   -- churrasqueira em preparo, cozinha aguardando
@@ -174,6 +185,7 @@ BEGIN
   -- Cenário 4: comanda cancelada com item pronto (não entregue)
   INSERT INTO comanda_items (comanda_id, product_id, product_name, unit_price, quantity, total, variant_label)
     SELECT c, id, 'Espetinho Frango (Completo)', 30, 1, 30, 'Completo' FROM products WHERE name = 'Espetinho Frango' RETURNING id INTO a;
+  PERFORM send_comanda_order(c);
   SELECT id INTO sa FROM comanda_item_stages WHERE comanda_item_id = a;
   PERFORM set_stage_status(sa, 'grill', 'done');
   UPDATE comandas SET status = 'cancelled', cancel_reason = 'cliente desistiu' WHERE id = c;
@@ -184,4 +196,42 @@ BEGIN
   ASSERT n = 1, 'C5: ciência deveria ir para o log da comanda';
 END $$;
 SELECT 'OK: cenários 4 e 5 passaram' AS resultado;
+ROLLBACK;
+
+-- ===================== Cenário 6: rascunho e envio =====================
+BEGIN;
+SELECT set_config('request.jwt.claims',
+  json_build_object('sub', (SELECT id FROM app_users WHERE role = 'admin' AND active ORDER BY created_at LIMIT 1),
+                    'role', 'authenticated')::text, true);
+DO $$
+DECLARE c uuid; a uuid; n int;
+BEGIN
+  INSERT INTO comandas (table_id, customer_name) SELECT id, 'TESTE AUTOMÁTICO' FROM dining_tables WHERE active ORDER BY number LIMIT 1 RETURNING id INTO c;
+  INSERT INTO comanda_items (comanda_id, product_id, product_name, unit_price, quantity, total, variant_label)
+    SELECT c, id, 'Espetinho Frango (Completo)', 30, 1, 30, 'Completo' FROM products WHERE name = 'Espetinho Frango' RETURNING id INTO a;
+
+  -- rascunho pode ser removido sem gerar aviso na produção
+  DELETE FROM comanda_items WHERE id = a;
+  ASSERT (SELECT count(*) FROM production_alerts WHERE comanda_id = c) = 0, 'C6: remover rascunho não gera aviso';
+
+  INSERT INTO comanda_items (comanda_id, product_id, product_name, unit_price, quantity, total, variant_label)
+    SELECT c, id, 'Espetinho Frango (Completo)', 30, 1, 30, 'Completo' FROM products WHERE name = 'Espetinho Frango' RETURNING id INTO a;
+
+  -- não pode pedir a conta com item não enviado
+  BEGIN
+    UPDATE comandas SET status = 'awaiting_payment' WHERE id = c;
+    RAISE EXCEPTION 'C6: pediu a conta com rascunho';
+  EXCEPTION WHEN raise_exception THEN IF SQLERRM LIKE 'C6:%' THEN RAISE; END IF; END;
+
+  -- envio sem rascunhos é recusado; com rascunho cria o Pedido #1
+  PERFORM send_comanda_order(c);
+  ASSERT (SELECT number FROM comanda_orders WHERE comanda_id = c) = 1, 'C6: primeiro envio deveria ser o Pedido #1';
+  BEGIN
+    PERFORM send_comanda_order(c);
+    RAISE EXCEPTION 'C6: enviou pedido vazio';
+  EXCEPTION WHEN raise_exception THEN IF SQLERRM LIKE 'C6:%' THEN RAISE; END IF; END;
+  SELECT count(*) INTO n FROM comanda_events WHERE comanda_id = c AND event_type = 'order_sent';
+  ASSERT n = 1, 'C6: envio deveria ir para o log';
+END $$;
+SELECT 'OK: cenário 6 passou' AS resultado;
 ROLLBACK;

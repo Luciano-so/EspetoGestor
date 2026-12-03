@@ -4,6 +4,7 @@ import { Button } from '../components/ui/Button';
 import { Input, Select, Textarea } from '../components/ui/Input';
 import { Modal } from '../components/ui/Modal';
 import { formatCurrency } from '../lib/format';
+import { BulkVariantsModal } from '../components/products/BulkVariantsModal';
 import {
   listProducts, listCategories, createProduct, updateProduct, softDeleteProduct, createCategory, setProductOptions, setProductVariants,
 } from '../services/productService';
@@ -57,6 +58,8 @@ export function ProductsPage() {
   const [error, setError] = useState<string | null>(null);
   const [newCategory, setNewCategory] = useState('');
   const [showInactive, setShowInactive] = useState(true);
+  const [bulkOpen, setBulkOpen] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
   const [optionDraft, setOptionDraft] = useState('');
 
   function addOptions(labels: string[]) {
@@ -224,6 +227,7 @@ export function ProductsPage() {
           <input type="checkbox" checked={showInactive} onChange={(e) => setShowInactive(e.target.checked)} className="accent-orange-600" />
           Mostrar inativos
         </label>
+        <Button variant="secondary" onClick={() => setBulkOpen(true)}><Tags size={16} /> Variações em massa</Button>
         <Button onClick={openCreate}><Plus size={16} /> Novo produto</Button>
       </div>
 
@@ -316,6 +320,12 @@ export function ProductsPage() {
           </div>
         )}
       </div>
+
+      <BulkVariantsModal open={bulkOpen} onClose={() => setBulkOpen(false)} products={products}
+        onSaved={(msg) => { setNotice(msg); void load(); window.setTimeout(() => setNotice(null), 4000); }} />
+      {notice && (
+        <div className="fixed bottom-4 right-4 z-50 rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-medium text-white shadow-lg">{notice}</div>
+      )}
 
       <Modal open={modalOpen} onClose={() => setModalOpen(false)} title={editing ? 'Editar produto' : 'Novo produto'} wide>
         <form onSubmit={handleSubmit} className="space-y-4">

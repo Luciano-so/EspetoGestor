@@ -147,3 +147,21 @@ export async function listStockMovements(productId?: string): Promise<StockMovem
   if (error) throw new Error('Erro ao carregar movimentações: ' + error.message);
   return data ?? [];
 }
+
+/**
+ * Atualiza de uma vez todas as variações com o mesmo nome nos produtos informados
+ * (ex.: o texto do "Simples" em todos os espetinhos).
+ */
+export async function updateVariantGroup(
+  productIds: string[],
+  variantName: string,
+  changes: { description?: string | null; prep_flow?: string | null },
+): Promise<void> {
+  if (productIds.length === 0) return;
+  const { error } = await supabase
+    .from('product_variants')
+    .update(changes)
+    .eq('name', variantName)
+    .in('product_id', productIds);
+  if (error) throw new Error(`Erro ao atualizar a variação "${variantName}": ` + error.message);
+}

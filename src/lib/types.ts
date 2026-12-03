@@ -53,7 +53,16 @@ export interface Comanda {
   closed_at: string | null;
   dining_tables?: { number: number };
   comanda_items?: ComandaItem[];
+  comanda_orders?: ComandaOrder[];
   app_users?: { name: string } | null;
+}
+
+export interface ComandaOrder {
+  id: string;
+  comanda_id: string;
+  number: number;
+  sent_at: string;
+  sent_by_name: string | null;
 }
 
 export interface ComandaItem {
@@ -72,6 +81,8 @@ export interface ComandaItem {
   prep_flow?: PrepFlow;
   delivered_by_name?: string | null;
   item_description?: string | null;
+  order_id?: string | null;
+  sent_at?: string | null;
   preparing_at?: string | null;
   ready_at?: string | null;
   delivered_at?: string | null;
@@ -195,7 +206,7 @@ export interface ComandaEvent {
 export type PrepSector = 'kitchen' | 'buffet' | 'other';
 export type PrepFlow = 'none' | 'kitchen' | 'grill' | 'grill_kitchen';
 export type PrepStatus =
-  | 'none' | 'waiting_production' | 'in_production' | 'waiting_kitchen' | 'waiting_grill' | 'ready' | 'delivered';
+  | 'draft' | 'none' | 'waiting_production' | 'in_production' | 'waiting_kitchen' | 'waiting_grill' | 'ready' | 'delivered';
 export type StageSector = 'grill' | 'kitchen';
 export type StageStatus = 'pending' | 'in_progress' | 'done';
 
@@ -213,6 +224,7 @@ export const PREP_FLOW_LABELS: Record<PrepFlow, string> = {
 };
 
 export const PREP_STATUS_LABELS: Record<PrepStatus, string> = {
+  draft: 'Não enviado',
   none: 'Sem produção',
   waiting_production: 'Aguardando produção',
   in_production: 'Em produção',
