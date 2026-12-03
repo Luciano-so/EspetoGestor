@@ -141,36 +141,47 @@ END $$;
 SELECT 'OK: cenários 1, 2 e 3 passaram' AS resultado;
 ROLLBACK;
 
--- ===================== Cenário 4: cancelamento com item em preparo =====================
+-- ===================== Cenários 4 e 5: comanda cancelada / item removido em preparo =====================
 BEGIN;
 SELECT set_config('request.jwt.claims',
   json_build_object('sub', (SELECT id FROM app_users WHERE role = 'admin' AND active ORDER BY created_at LIMIT 1),
                     'role', 'authenticated')::text, true);
 DO $$
-DECLARE c uuid; a uuid; b uuid; sa uuid; sb uuid; n int;
+DECLARE c uuid; a uuid; b uuid; sa uuid; al uuid; n int;
 BEGIN
   INSERT INTO comandas (table_id, customer_name) SELECT id, 'TESTE AUTOMÁTICO' FROM dining_tables WHERE active ORDER BY number LIMIT 1 RETURNING id INTO c;
+
+  -- Cenário 5: item removido da comanda aberta
   INSERT INTO comanda_items (comanda_id, product_id, product_name, unit_price, quantity, total, variant_label)
-    SELECT c, id, 'Espetinho Frango (Completo)', 30, 1, 30, 'Completo' FROM products WHERE name = 'Espetinho Frango' RETURNING id INTO a;
+    SELECT c, id, 'Espetinho Frango (Simples)', 22, 2, 44, 'Simples' FROM products WHERE name = 'Espetinho Frango' RETURNING id INTO a;
   INSERT INTO comanda_items (comanda_id, product_id, product_name, unit_price, quantity, total, variant_label)
     SELECT c, id, 'Espetinho Frango (Completo)', 30, 1, 30, 'Completo' FROM products WHERE name = 'Espetinho Frango' RETURNING id INTO b;
-  SELECT id INTO sa FROM comanda_item_stages WHERE comanda_item_id = a;
-  SELECT id INTO sb FROM comanda_item_stages WHERE comanda_item_id = b;
+  SELECT id INTO sa FROM comanda_item_stages WHERE comanda_item_id = a AND sector = 'grill';
   PERFORM set_stage_status(sa, 'grill', 'in_progress');
-
-  UPDATE comandas SET status = 'cancelled', cancel_reason = 'cliente desistiu' WHERE id = c;
-  ASSERT (SELECT cancelled_at IS NOT NULL FROM comanda_item_stages WHERE id = sa), 'C4: item em preparo deveria gerar aviso';
-  ASSERT (SELECT cancelled_at IS NULL FROM comanda_item_stages WHERE id = sb), 'C4: item ainda aguardando não gera aviso';
-
+  DELETE FROM comanda_items WHERE id = a;   -- churrasqueira em preparo, cozinha aguardando
+  DELETE FROM comanda_items WHERE id = b;   -- ainda aguardando
+  SELECT count(*) INTO n FROM production_alerts WHERE comanda_id = c AND kind = 'item_removed';
+  ASSERT n = 1, 'C5: só a etapa em preparo deveria gerar aviso, veio ' || n;
+  SELECT id INTO al FROM production_alerts WHERE comanda_id = c AND kind = 'item_removed';
+  ASSERT (SELECT sector = 'grill' AND quantity = 2 FROM production_alerts WHERE id = al), 'C5: dados do aviso';
   BEGIN
-    PERFORM ack_stage_cancellation(sa, 'kitchen');
-    RAISE EXCEPTION 'C4: outro setor confirmou o aviso';
-  EXCEPTION WHEN raise_exception THEN IF SQLERRM LIKE 'C4:%' THEN RAISE; END IF; END;
+    PERFORM ack_production_alert(al, 'kitchen');
+    RAISE EXCEPTION 'C5: outro setor confirmou o aviso';
+  EXCEPTION WHEN raise_exception THEN IF SQLERRM LIKE 'C5:%' THEN RAISE; END IF; END;
+  PERFORM ack_production_alert(al, 'grill');
+  ASSERT (SELECT ack_by_name IS NOT NULL FROM production_alerts WHERE id = al), 'C5: ciência sem usuário';
 
-  PERFORM ack_stage_cancellation(sa, 'grill');
-  ASSERT (SELECT cancel_ack_by_name IS NOT NULL FROM comanda_item_stages WHERE id = sa), 'C4: ciência sem usuário';
-  SELECT count(*) INTO n FROM comanda_events WHERE comanda_id = c AND description LIKE '%ciente do cancelamento%';
-  ASSERT n = 1, 'C4: ciência deveria ir para o log da comanda';
+  -- Cenário 4: comanda cancelada com item pronto (não entregue)
+  INSERT INTO comanda_items (comanda_id, product_id, product_name, unit_price, quantity, total, variant_label)
+    SELECT c, id, 'Espetinho Frango (Completo)', 30, 1, 30, 'Completo' FROM products WHERE name = 'Espetinho Frango' RETURNING id INTO a;
+  SELECT id INTO sa FROM comanda_item_stages WHERE comanda_item_id = a;
+  PERFORM set_stage_status(sa, 'grill', 'done');
+  UPDATE comandas SET status = 'cancelled', cancel_reason = 'cliente desistiu' WHERE id = c;
+  SELECT count(*) INTO n FROM production_alerts WHERE comanda_id = c AND kind = 'comanda_cancelled' AND reason = 'cliente desistiu';
+  ASSERT n = 1, 'C4: cancelamento deveria gerar 1 aviso, veio ' || n;
+
+  SELECT count(*) INTO n FROM comanda_events WHERE comanda_id = c AND description LIKE '%ciente da remoção%';
+  ASSERT n = 1, 'C5: ciência deveria ir para o log da comanda';
 END $$;
-SELECT 'OK: cenário 4 passou' AS resultado;
+SELECT 'OK: cenários 4 e 5 passaram' AS resultado;
 ROLLBACK;

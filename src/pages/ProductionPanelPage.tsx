@@ -3,7 +3,7 @@ import { Flame, ChefHat, Loader2, Play, Check, Undo2, StickyNote, Clock, AlertTr
 import { formatTime } from '../lib/format';
 import { Toast, type ToastState } from '../components/ui/Toast';
 import {
-  listStageBoard, setStageStatus, ackStageCancellation, subscribeProduction, type StageOrder,
+  listStageBoard, setStageStatus, ackProductionAlert, subscribeProduction, type StageOrder, type ProductionAlert,
 } from '../services/prepService';
 import { STAGE_SECTOR_LABELS, STAGE_STATUS_LABELS, type StageSector, type StageStatus } from '../lib/types';
 import {
@@ -23,7 +23,7 @@ const COLUMN_ACCENT: Record<StageStatus, string> = {
 /** Painel de produção de um setor (Churrasqueira ou Cozinha). Cada setor só altera a própria etapa. */
 export function ProductionPanelPage({ sector }: { sector: StageSector }) {
   const [stages, setStages] = useState<StageOrder[]>([]);
-  const [cancelled, setCancelled] = useState<StageOrder[]>([]);
+  const [alerts, setAlerts] = useState<ProductionAlert[]>([]);
   const [loading, setLoading] = useState(true);
   const [live, setLive] = useState(false);
   const [busy, setBusy] = useState<Set<string>>(new Set());
@@ -34,7 +34,7 @@ export function ProductionPanelPage({ sector }: { sector: StageSector }) {
     try {
       const board = await listStageBoard(sector);
       setStages(board.stages);
-      setCancelled(board.cancelled);
+      setAlerts(board.alerts);
     } catch (err) {
       setToast({ type: 'error', message: err instanceof Error ? err.message : 'Erro ao carregar pedidos' });
     } finally {
@@ -70,11 +70,11 @@ export function ProductionPanelPage({ sector }: { sector: StageSector }) {
     });
   }
 
-  function acknowledge(stage: StageOrder) {
-    withBusy(stage.id, async () => {
+  function acknowledge(alert: ProductionAlert) {
+    withBusy(alert.id, async () => {
       try {
-        await ackStageCancellation(stage.id, sector);
-        setCancelled((list) => list.filter((s) => s.id !== stage.id));
+        await ackProductionAlert(alert.id, sector);
+        setAlerts((list) => list.filter((a) => a.id !== alert.id));
       } catch (err) {
         setToast({ type: 'error', message: err instanceof Error ? err.message : 'Erro ao confirmar' });
       }
@@ -108,32 +108,34 @@ export function ProductionPanelPage({ sector }: { sector: StageSector }) {
         )}
       </div>
 
-      {/* Avisos de cancelamento: ficam até alguém confirmar que viu */}
-      {cancelled.length > 0 && (
+      {/* Avisos: comanda cancelada ou item removido que já estava em preparo — ficam até alguém confirmar */}
+      {alerts.length > 0 && (
         <section className="rounded-2xl border-2 border-red-500 bg-red-50 dark:bg-red-500/10 p-3 space-y-2 animate-[pulse_2s_ease-in-out_3]">
           <h3 className="flex items-center gap-2 text-sm font-bold uppercase tracking-wide text-red-700 dark:text-red-400">
-            <Ban size={16} /> Comanda cancelada — pare o preparo destes itens
+            <Ban size={16} /> Pare o preparo destes itens
           </h3>
-          {cancelled.map((s) => {
-            const item = s.comanda_items;
-            return (
-              <div key={s.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-white dark:bg-zinc-900 border border-red-200 dark:border-red-500/30 px-3 py-2">
-                <span className="font-extrabold text-zinc-900 dark:text-white">Mesa {item.comandas?.dining_tables?.number ?? '?'}</span>
-                <span className="text-sm font-semibold text-zinc-800 dark:text-zinc-200">
-                  {fmtQty(item.quantity)}× {baseName(item.product_name, item.variant_label)}
-                  {item.variant_label && <span className="ml-1 text-orange-600 dark:text-orange-400">({item.variant_label})</span>}
-                </span>
-                <span className="text-xs text-zinc-500">
-                  estava {STAGE_STATUS_LABELS[s.status].toLowerCase()} · cancelado {formatTime(s.cancelled_at)}
-                  {s.cancel_reason && <> · motivo: <span className="font-medium text-zinc-700 dark:text-zinc-300">{s.cancel_reason}</span></>}
-                </span>
-                <button type="button" disabled={busy.has(s.id)} onClick={() => acknowledge(s)}
-                  className="ml-auto flex items-center gap-1.5 rounded-lg bg-red-600 hover:bg-red-700 px-3 py-1.5 text-sm font-bold text-white disabled:opacity-50">
-                  {busy.has(s.id) ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />} Ciente
-                </button>
-              </div>
-            );
-          })}
+          {alerts.map((a) => (
+            <div key={a.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-white dark:bg-zinc-900 border border-red-200 dark:border-red-500/30 px-3 py-2">
+              <span className="rounded bg-red-600 px-1.5 py-0.5 text-[11px] font-bold uppercase text-white">
+                {a.kind === 'item_removed' ? 'Item removido' : 'Comanda cancelada'}
+              </span>
+              <span className="font-extrabold text-zinc-900 dark:text-white">Mesa {a.table_number ?? '?'}</span>
+              <span className="text-sm font-semibold text-zinc-800 dark:text-zinc-200">
+                {fmtQty(a.quantity)}× {baseName(a.product_name, a.variant_label)}
+                {a.variant_label && <span className="ml-1 text-orange-600 dark:text-orange-400">({a.variant_label})</span>}
+                {a.option_label && <span className="ml-1 text-zinc-500">· {a.option_label}</span>}
+              </span>
+              <span className="text-xs text-zinc-500">
+                estava {STAGE_STATUS_LABELS[a.stage_status].toLowerCase()} · {formatTime(a.created_at)}
+                {a.created_by_name && <> · por {a.created_by_name}</>}
+                {a.reason && <> · motivo: <span className="font-medium text-zinc-700 dark:text-zinc-300">{a.reason}</span></>}
+              </span>
+              <button type="button" disabled={busy.has(a.id)} onClick={() => acknowledge(a)}
+                className="ml-auto flex items-center gap-1.5 rounded-lg bg-red-600 hover:bg-red-700 px-3 py-1.5 text-sm font-bold text-white disabled:opacity-50">
+                {busy.has(a.id) ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />} Ciente
+              </button>
+            </div>
+          ))}
         </section>
       )}
 

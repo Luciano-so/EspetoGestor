@@ -34,7 +34,24 @@ const notCancelled = <T extends { comandas?: ComandaRef | null }>(i: T) => i.com
  * Etapas do setor: aguardando e em preparo (todas) + finalizadas hoje cujo item ainda não foi entregue.
  * Mais antigas primeiro.
  */
-export async function listStageBoard(sector: StageSector): Promise<{ stages: StageOrder[]; cancelled: StageOrder[] }> {
+/** Aviso de item que saiu da produção (comanda cancelada ou item removido) aguardando "Ciente". */
+export interface ProductionAlert {
+  id: string;
+  sector: StageSector;
+  kind: 'comanda_cancelled' | 'item_removed';
+  table_number: number | null;
+  customer_name: string | null;
+  product_name: string;
+  variant_label: string | null;
+  option_label: string | null;
+  quantity: number;
+  stage_status: StageStatus;
+  reason: string | null;
+  created_by_name: string | null;
+  created_at: string;
+}
+
+export async function listStageBoard(sector: StageSector): Promise<{ stages: StageOrder[]; alerts: ProductionAlert[] }> {
   const [active, done, cancelled] = await Promise.all([
     supabase.from('comanda_item_stages').select(STAGE_SELECT)
       .eq('sector', sector).in('status', ['pending', 'in_progress'])
@@ -43,22 +60,22 @@ export async function listStageBoard(sector: StageSector): Promise<{ stages: Sta
       .eq('sector', sector).eq('status', 'done').gte('finished_at', startOfToday())
       .neq('comanda_items.prep_status', 'delivered')
       .order('finished_at', { ascending: false }).limit(100),
-    // Comandas canceladas com item já em preparo/pronto: aviso até alguém confirmar que viu
-    supabase.from('comanda_item_stages').select(STAGE_SELECT)
-      .eq('sector', sector).not('cancelled_at', 'is', null).is('cancel_ack_at', null)
-      .order('cancelled_at', { ascending: true }).limit(100),
+    // Itens cancelados/removidos que já estavam em preparo: aviso até alguém confirmar que viu
+    supabase.from('production_alerts').select('*')
+      .eq('sector', sector).is('ack_at', null)
+      .order('created_at', { ascending: true }).limit(100),
   ]);
-  if (cancelled.error) throw new Error('Erro ao carregar cancelamentos: ' + cancelled.error.message);
+  if (cancelled.error) throw new Error('Erro ao carregar avisos: ' + cancelled.error.message);
   if (active.error) throw new Error('Erro ao carregar pedidos: ' + active.error.message);
   if (done.error) throw new Error('Erro ao carregar finalizados: ' + done.error.message);
   return {
     stages: ([...(active.data ?? []), ...(done.data ?? [])] as StageOrder[]).filter((s) => notCancelled(s.comanda_items)),
-    cancelled: (cancelled.data ?? []) as StageOrder[],
+    alerts: (cancelled.data ?? []) as ProductionAlert[],
   };
 }
 
-export async function ackStageCancellation(stageId: string, sector: StageSector): Promise<void> {
-  const { error } = await supabase.rpc('ack_stage_cancellation', { p_stage_id: stageId, p_sector: sector });
+export async function ackProductionAlert(alertId: string, sector: StageSector): Promise<void> {
+  const { error } = await supabase.rpc('ack_production_alert', { p_alert_id: alertId, p_sector: sector });
   if (error) throw new Error(error.message);
 }
 
@@ -103,6 +120,7 @@ export function subscribeProduction(name: string, onChange: () => void, onStatus
     .on('postgres_changes', { event: '*', schema: 'public', table: 'comanda_item_stages' }, fire)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'comanda_items' }, fire)
     .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'comandas' }, fire)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'production_alerts' }, fire)
     .subscribe((status) => onStatus(status === 'SUBSCRIBED'));
   const poll = window.setInterval(onChange, 20000);
   const onFocus = () => onChange();
