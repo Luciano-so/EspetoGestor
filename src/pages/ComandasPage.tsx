@@ -14,7 +14,6 @@ import { listProducts } from '../services/productService';
 import { getSetting } from '../services/settingsService';
 import { useAuth } from '../context/AuthContext';
 
-const NOTE_SUGGESTIONS = ['Mal passado', 'Ao ponto', 'Bem passado', 'Sem sal', 'Sem cebola', 'Com farofa'];
 const PAYMENT_METHODS: PaymentMethod[] = ['cash', 'pix', 'card_debit', 'card_credit'];
 const METHOD_UI: Record<PaymentMethod, { icon: typeof Banknote; short: string }> = {
   cash: { icon: Banknote, short: 'Dinheiro' },
@@ -62,7 +61,7 @@ export function ComandasPage() {
 
   const [detailComanda, setDetailComanda] = useState<Comanda | null>(null);
   const [detailTableName, setDetailTableName] = useState(0);
-  const [items, setItems] = useState<{ id: string; product_id: string; product_name: string; unit_price: number; quantity: number; total: number; notes?: string | null }[]>([]);
+  const [items, setItems] = useState<{ id: string; product_id: string; product_name: string; unit_price: number; quantity: number; total: number; notes?: string | null; option_label?: string | null }[]>([]);
   const [itemQty, setItemQty] = useState('1');
   const [notesEditing, setNotesEditing] = useState('');
   const [notesOpen, setNotesOpen] = useState(false);
@@ -114,14 +113,29 @@ export function ComandasPage() {
   const [productSearch, setProductSearch] = useState('');
   const [addingId, setAddingId] = useState<string | null>(null);
 
-  async function quickAdd(product: Product) {
+  const [picker, setPicker] = useState<Product | null>(null);
+  const [pickerOption, setPickerOption] = useState<string | null>(null);
+  const [pickerNote, setPickerNote] = useState('');
+
+  function quickAdd(product: Product) {
+    if ((product.product_options?.length ?? 0) > 0) {
+      setPicker(product);
+      setPickerOption(null);
+      setPickerNote('');
+      return;
+    }
+    void launchItem(product);
+  }
+
+  async function launchItem(product: Product, extra: { option_label?: string | null; notes?: string | null } = {}) {
     if (!detailComanda) return;
     const qty = parseFloat(itemQty.replace(',', '.'));
     if (isNaN(qty) || qty <= 0) return setToast({ type: 'error', message: 'Quantidade inválida' });
     setAddingId(product.id);
     try {
-      await addComandaItem(detailComanda.id, product, qty);
+      await addComandaItem(detailComanda.id, product, qty, extra);
       setItemQty('1');
+      setPicker(null);
       await load();
     } catch (err) {
       setToast({ type: 'error', message: err instanceof Error ? err.message : 'Erro ao adicionar item' });
@@ -132,18 +146,20 @@ export function ComandasPage() {
 
   const [noteItemId, setNoteItemId] = useState<string | null>(null);
   const [noteText, setNoteText] = useState('');
+  const [noteOption, setNoteOption] = useState<string | null>(null);
   const [savingNote, setSavingNote] = useState(false);
 
-  function startItemNote(id: string, current?: string | null) {
+  function startItemNote(id: string, current?: string | null, option?: string | null) {
     setNoteItemId(id);
     setNoteText(current ?? '');
+    setNoteOption(option ?? null);
   }
 
   async function saveItemNote() {
     if (!noteItemId) return;
     setSavingNote(true);
     try {
-      await updateComandaItemNotes(noteItemId, noteText);
+      await updateComandaItemNotes(noteItemId, noteText, noteOption);
       setNoteItemId(null);
       await load();
     } catch (err) {
@@ -463,9 +479,12 @@ export function ComandasPage() {
                           {i.quantity}×
                         </span>
                         <div className="flex-1 min-w-0">
-                          <p className="text-sm text-zinc-900 dark:text-white truncate">{i.product_name}</p>
+                          <p className="text-sm text-zinc-900 dark:text-white truncate">
+                            {i.product_name}
+                            {i.option_label && <span className="ml-1.5 rounded-md bg-orange-500/15 px-1.5 py-0.5 text-xs font-semibold text-orange-600 dark:text-orange-400">{i.option_label}</span>}
+                          </p>
                           {i.notes && noteItemId !== i.id ? (
-                            <button onClick={() => startItemNote(i.id, i.notes)}
+                            <button onClick={() => startItemNote(i.id, i.notes, i.option_label)}
                               className="mt-0.5 inline-flex items-center gap-1 rounded-md bg-amber-500/15 px-1.5 py-0.5 text-xs font-medium text-amber-700 dark:text-amber-400 hover:bg-amber-500/25 max-w-full">
                               <StickyNote size={11} className="shrink-0" /> <span className="truncate">{i.notes}</span>
                             </button>
@@ -475,7 +494,7 @@ export function ComandasPage() {
                         </div>
                         <span className="text-sm font-semibold text-zinc-900 dark:text-white tabular-nums">{formatCurrency(i.total)}</span>
                         <div className="flex sm:opacity-0 sm:group-hover:opacity-100 transition">
-                          <button onClick={() => startItemNote(i.id, i.notes)}
+                          <button onClick={() => startItemNote(i.id, i.notes, i.option_label)}
                             className="p-1.5 rounded-lg text-zinc-400 hover:text-orange-500 hover:bg-orange-50 dark:hover:bg-orange-500/10"
                             title="Observação do item">
                             <StickyNote size={15} />
@@ -492,22 +511,30 @@ export function ComandasPage() {
 
                       {noteItemId === i.id && (
                         <div className="mt-2 ml-11 space-y-2">
-                          <div className="flex flex-wrap gap-1">
-                            {NOTE_SUGGESTIONS.map((sug) => (
-                              <button key={sug} type="button"
-                                onClick={() => setNoteText((t) => (t.trim() ? `${t.trim()}, ${sug}` : sug))}
-                                className="rounded-full border border-zinc-300 dark:border-zinc-700 px-2 py-0.5 text-xs text-zinc-600 dark:text-zinc-400 hover:border-orange-400 hover:text-orange-600">
-                                {sug}
-                              </button>
-                            ))}
-                          </div>
+                          {(() => {
+                            const opts = products.find((p) => p.id === i.product_id)?.product_options ?? [];
+                            if (opts.length === 0) return null;
+                            return (
+                              <div className="flex flex-wrap gap-1">
+                                {opts.map((o) => {
+                                  const active = noteOption === o.label;
+                                  return (
+                                    <button key={o.id} type="button" onClick={() => setNoteOption(active ? null : o.label)}
+                                      className={`rounded-full border px-2.5 py-0.5 text-xs font-medium transition-colors ${active ? 'bg-orange-500 border-orange-500 text-white' : 'border-zinc-300 dark:border-zinc-700 text-zinc-600 dark:text-zinc-400 hover:border-orange-400'}`}>
+                                      {o.label}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            );
+                          })()}
                           <div className="flex gap-2">
                             <input
                               autoFocus
                               value={noteText}
                               onChange={(e) => setNoteText(e.target.value)}
                               onKeyDown={(e) => { if (e.key === 'Enter') saveItemNote(); if (e.key === 'Escape') setNoteItemId(null); }}
-                              placeholder="Ex.: ao ponto, sem sal…"
+                              placeholder="Observação (ex.: sem sal)…"
                               maxLength={120}
                               className="flex-1 min-w-0 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 px-3 py-1.5 text-sm text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-orange-500"
                             />
@@ -554,6 +581,44 @@ export function ComandasPage() {
           </div>
           );
         })()}
+      </Modal>
+
+      {/* Option picker */}
+      <Modal open={!!picker} onClose={() => setPicker(null)} title={picker?.name ?? ''}>
+        {picker && (
+          <div className="space-y-4">
+            <div>
+              <p className="text-sm font-medium text-zinc-700 dark:text-zinc-300 mb-2">Escolha uma opção</p>
+              <div className="grid grid-cols-2 gap-2">
+                {(picker.product_options ?? []).map((o) => {
+                  const active = pickerOption === o.label;
+                  return (
+                    <button key={o.id} type="button" onClick={() => setPickerOption(o.label)}
+                      className={`rounded-xl border-2 px-3 py-3 text-sm font-semibold transition-colors ${active ? 'border-orange-500 bg-orange-500/10 text-orange-600 dark:text-orange-400' : 'border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:border-orange-300'}`}>
+                      {o.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+            <Input label="Observação (opcional)" value={pickerNote} onChange={(e) => setPickerNote(e.target.value)}
+              placeholder="Ex.: sem sal" maxLength={120} />
+            <div className="flex items-center justify-between gap-2 pt-1">
+              <span className="text-sm text-zinc-500">
+                {itemQty}× {formatCurrency(picker.sale_price)}
+              </span>
+              <div className="flex gap-2">
+                <Button variant="secondary" onClick={() => setPicker(null)}>Cancelar</Button>
+                <Button
+                  onClick={() => launchItem(picker, { option_label: pickerOption, notes: pickerNote })}
+                  disabled={!pickerOption || addingId !== null}
+                >
+                  {addingId ? <Loader2 size={16} className="animate-spin" /> : <Plus size={16} />} Lançar
+                </Button>
+              </div>
+            </div>
+          </div>
+        )}
       </Modal>
 
       {/* Notes modal */}

@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { Plus, Pencil, Trash2, Search, Loader2 } from 'lucide-react';
+import { Plus, Pencil, Trash2, Search, Loader2, X, ListChecks } from 'lucide-react';
 import { Button } from '../components/ui/Button';
 import { Input, Select } from '../components/ui/Input';
 import { Modal } from '../components/ui/Modal';
 import { formatCurrency } from '../lib/format';
 import {
-  listProducts, listCategories, createProduct, updateProduct, softDeleteProduct, createCategory,
+  listProducts, listCategories, createProduct, updateProduct, softDeleteProduct, createCategory, setProductOptions,
 } from '../services/productService';
 import type { Product, ProductCategory } from '../lib/types';
 
@@ -21,11 +21,18 @@ interface FormState {
   min_stock: string;
   track_stock: boolean;
   active: boolean;
+  options: string[];
 }
+
+const OPTION_PRESETS: { name: string; options: string[] }[] = [
+  { name: 'Ponto da carne', options: ['Mal passado', 'Ao ponto', 'Bem passado'] },
+  { name: 'Água', options: ['Com gás', 'Sem gás'] },
+  { name: 'Temperatura', options: ['Gelada', 'Natural'] },
+];
 
 const emptyForm: FormState = {
   name: '', category_id: '', unit: 'un', sale_price: '', cost_price: '',
-  current_stock: '0', min_stock: '0', track_stock: true, active: true,
+  current_stock: '0', min_stock: '0', track_stock: true, active: true, options: [],
 };
 
 export function ProductsPage() {
@@ -40,6 +47,17 @@ export function ProductsPage() {
   const [error, setError] = useState<string | null>(null);
   const [newCategory, setNewCategory] = useState('');
   const [showInactive, setShowInactive] = useState(true);
+  const [optionDraft, setOptionDraft] = useState('');
+
+  function addOptions(labels: string[]) {
+    setForm((f) => {
+      const next = [...f.options];
+      for (const l of labels.map((x) => x.trim()).filter(Boolean)) {
+        if (!next.some((o) => o.toLowerCase() === l.toLowerCase())) next.push(l);
+      }
+      return { ...f, options: next };
+    });
+  }
 
   async function load() {
     try {
@@ -66,6 +84,7 @@ export function ProductsPage() {
   function openCreate() {
     setEditing(null);
     setForm(emptyForm);
+    setOptionDraft('');
     setError(null);
     setModalOpen(true);
   }
@@ -82,7 +101,9 @@ export function ProductsPage() {
       min_stock: String(p.min_stock),
       track_stock: p.track_stock,
       active: p.active,
+      options: (p.product_options ?? []).map((o) => o.label),
     });
+    setOptionDraft('');
     setError(null);
     setModalOpen(true);
   }
@@ -125,11 +146,16 @@ export function ProductsPage() {
 
     setSaving(true);
     try {
+      const pending = optionDraft.trim() ? [...form.options, optionDraft.trim()] : form.options;
+      let productId: string;
       if (editing) {
         await updateProduct(editing.id, payload);
+        productId = editing.id;
       } else {
-        await createProduct(payload);
+        productId = (await createProduct(payload)).id;
       }
+      const before = (editing?.product_options ?? []).map((o) => o.label).join('|');
+      if (pending.join('|') !== before) await setProductOptions(productId, pending);
       setModalOpen(false);
       await load();
     } catch (err) {
@@ -197,7 +223,14 @@ export function ProductsPage() {
                   const low = p.track_stock && p.current_stock <= p.min_stock;
                   return (
                     <tr key={p.id} className="text-zinc-800 dark:text-zinc-200">
-                      <td className="px-4 py-3 font-medium">{p.name}</td>
+                      <td className="px-4 py-3 font-medium">
+                        {p.name}
+                        {(p.product_options?.length ?? 0) > 0 && (
+                          <span className="block text-xs font-normal text-zinc-500 truncate max-w-[16rem]">
+                            {p.product_options!.map((o) => o.label).join(' · ')}
+                          </span>
+                        )}
+                      </td>
                       <td className="px-4 py-3 hidden md:table-cell text-zinc-500">{p.product_categories?.name ?? '—'}</td>
                       <td className="px-4 py-3">{formatCurrency(p.sale_price)}</td>
                       <td className="px-4 py-3 hidden sm:table-cell">
@@ -271,6 +304,53 @@ export function ProductsPage() {
               onChange={(e) => setForm({ ...form, current_stock: e.target.value })} disabled={!form.track_stock} />
             <Input label="Estoque mínimo" type="number" step="0.001" value={form.min_stock}
               onChange={(e) => setForm({ ...form, min_stock: e.target.value })} disabled={!form.track_stock} />
+          </div>
+
+          <div className="rounded-xl border border-zinc-200 dark:border-zinc-700 p-3 space-y-2.5">
+            <div>
+              <p className="flex items-center gap-1.5 text-sm font-medium text-zinc-700 dark:text-zinc-300">
+                <ListChecks size={15} className="text-orange-500" /> Opções do item
+              </p>
+              <p className="text-xs text-zinc-500 mt-0.5">
+                Escolhidas ao lançar na comanda (ex.: com gás / sem gás, ponto da carne). Deixe vazio se não houver.
+              </p>
+            </div>
+            {form.options.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {form.options.map((o) => (
+                  <span key={o} className="inline-flex items-center gap-1 rounded-full bg-orange-500/15 text-orange-700 dark:text-orange-300 pl-2.5 pr-1 py-0.5 text-xs font-medium">
+                    {o}
+                    <button type="button" onClick={() => setForm((f) => ({ ...f, options: f.options.filter((x) => x !== o) }))}
+                      className="p-0.5 rounded-full hover:bg-orange-500/20" aria-label={`Remover ${o}`}>
+                      <X size={12} />
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
+            <div className="flex gap-2">
+              <input
+                value={optionDraft}
+                onChange={(e) => setOptionDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); addOptions([optionDraft]); setOptionDraft(''); }
+                }}
+                placeholder="Digite uma opção e tecle Enter"
+                className="flex-1 rounded-lg border border-zinc-300 dark:border-zinc-600 bg-white dark:bg-zinc-800 px-3 py-1.5 text-sm text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-orange-500"
+              />
+              <Button type="button" variant="secondary" size="sm" onClick={() => { addOptions([optionDraft]); setOptionDraft(''); }} disabled={!optionDraft.trim()}>
+                Adicionar
+              </Button>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-xs text-zinc-400">Modelos:</span>
+              {OPTION_PRESETS.map((p) => (
+                <button key={p.name} type="button" onClick={() => addOptions(p.options)}
+                  className="rounded-full border border-dashed border-zinc-300 dark:border-zinc-600 px-2 py-0.5 text-xs text-zinc-500 hover:border-orange-400 hover:text-orange-600">
+                  + {p.name}
+                </button>
+              ))}
+            </div>
           </div>
 
           <div className="flex flex-col gap-2 pt-1">

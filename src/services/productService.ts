@@ -4,12 +4,15 @@ import type { Product, ProductCategory, StockMovement, StockMovementType } from 
 export async function listProducts(includeInactive = true): Promise<Product[]> {
   let query = supabase
     .from('products')
-    .select('*, product_categories(name)')
+    .select('*, product_categories(name), product_options(id, product_id, label, sort_order)')
     .order('name', { ascending: true });
   if (!includeInactive) query = query.eq('active', true);
   const { data, error } = await query;
   if (error) throw new Error('Erro ao carregar produtos: ' + error.message);
-  return (data ?? []) as Product[];
+  return ((data ?? []) as Product[]).map((p) => ({
+    ...p,
+    product_options: [...(p.product_options ?? [])].sort((a, b) => a.sort_order - b.sort_order),
+  }));
 }
 
 export async function listCategories(): Promise<ProductCategory[]> {
@@ -53,6 +56,17 @@ export async function createProduct(input: {
 export async function updateProduct(id: string, updates: Partial<Product>): Promise<void> {
   const { error } = await supabase.from('products').update({ ...updates, updated_at: new Date().toISOString() }).eq('id', id);
   if (error) throw new Error('Erro ao atualizar produto: ' + error.message);
+}
+
+export async function setProductOptions(productId: string, labels: string[]): Promise<void> {
+  const clean = Array.from(new Set(labels.map((l) => l.trim()).filter(Boolean)));
+  const { error: delError } = await supabase.from('product_options').delete().eq('product_id', productId);
+  if (delError) throw new Error('Erro ao salvar opções: ' + delError.message);
+  if (clean.length === 0) return;
+  const { error } = await supabase
+    .from('product_options')
+    .insert(clean.map((label, i) => ({ product_id: productId, label, sort_order: i })));
+  if (error) throw new Error('Erro ao salvar opções: ' + error.message);
 }
 
 export async function softDeleteProduct(id: string): Promise<void> {

@@ -67,7 +67,12 @@ export async function listComandaItems(comandaId: string): Promise<ComandaItem[]
   return data ?? [];
 }
 
-export async function addComandaItem(comandaId: string, product: Product, quantity: number): Promise<void> {
+export async function addComandaItem(
+  comandaId: string,
+  product: Product,
+  quantity: number,
+  extra: { option_label?: string | null; notes?: string | null } = {},
+): Promise<void> {
   if (quantity <= 0) throw new Error('Quantidade deve ser maior que zero');
   const { error } = await supabase.from('comanda_items').insert({
     comanda_id: comandaId,
@@ -76,12 +81,16 @@ export async function addComandaItem(comandaId: string, product: Product, quanti
     unit_price: product.sale_price,
     quantity,
     total: quantity * product.sale_price,
+    option_label: extra.option_label || null,
+    notes: extra.notes?.trim() || null,
   });
   if (error) throw new Error('Erro ao adicionar item: ' + error.message);
 }
 
-export async function updateComandaItemNotes(itemId: string, notes: string): Promise<void> {
-  const { error } = await supabase.from('comanda_items').update({ notes: notes.trim() || null }).eq('id', itemId);
+export async function updateComandaItemNotes(itemId: string, notes: string, optionLabel?: string | null): Promise<void> {
+  const update: { notes: string | null; option_label?: string | null } = { notes: notes.trim() || null };
+  if (optionLabel !== undefined) update.option_label = optionLabel || null;
+  const { error } = await supabase.from('comanda_items').update(update).eq('id', itemId);
   if (error) throw new Error('Erro ao salvar observação do item: ' + error.message);
 }
 

@@ -25,6 +25,7 @@ export interface Product {
   cost_price: number | null;
   current_stock: number;
   min_stock: number;
+  product_options?: ProductOption[];
   track_stock: boolean;
   active: boolean;
   deleted_at: string | null;
@@ -60,7 +61,15 @@ export interface ComandaItem {
   quantity: number;
   total: number;
   notes?: string | null;
+  option_label?: string | null;
   created_at: string;
+}
+
+export interface ProductOption {
+  id: string;
+  product_id: string;
+  label: string;
+  sort_order: number;
 }
 
 export type PaymentMethod = 'cash' | 'pix' | 'card_debit' | 'card_credit';
