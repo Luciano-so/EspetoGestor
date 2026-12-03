@@ -123,6 +123,7 @@ export function ComandasPage() {
       setPicker(product);
       setPickerOption(null);
       setPickerVariant(null);
+      setItemQty('1');
       setPickerNote('');
       return;
     }
@@ -389,7 +390,6 @@ export function ComandasPage() {
           const isOpen = detailComanda.status === 'open';
           const q = productSearch.trim().toLowerCase();
           const filtered = activeProducts.filter((p) => !q || p.name.toLowerCase().includes(q));
-          const qtyNum = parseFloat(itemQty.replace(',', '.')) || 1;
           return (
           <div className="space-y-4">
             {/* Info bar */}
@@ -428,12 +428,6 @@ export function ComandasPage() {
                         placeholder="Buscar produto…"
                         className="w-full rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 pl-9 pr-3 py-2 text-sm text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-orange-500"
                       />
-                    </div>
-                    <div className="flex items-center rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800" title="Quantidade a lançar">
-                      <button type="button" onClick={() => setItemQty(String(Math.max(1, qtyNum - 1)))} className="p-2 text-zinc-500 hover:text-orange-500" aria-label="Diminuir"><Minus size={14} /></button>
-                      <input value={itemQty} onChange={(e) => setItemQty(e.target.value)} inputMode="decimal"
-                        className="w-8 bg-transparent text-center text-sm font-bold text-zinc-900 dark:text-white focus:outline-none" />
-                      <button type="button" onClick={() => setItemQty(String(qtyNum + 1))} className="p-2 text-zinc-500 hover:text-orange-500" aria-label="Aumentar"><Plus size={14} /></button>
                     </div>
                   </div>
                   <div className="grid grid-cols-2 gap-2 overflow-y-auto max-h-[46vh] pr-1 thin-scroll content-start">
