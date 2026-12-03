@@ -34,8 +34,8 @@ const notCancelled = <T extends { comandas?: ComandaRef | null }>(i: T) => i.com
  * Etapas do setor: aguardando e em preparo (todas) + finalizadas hoje cujo item ainda não foi entregue.
  * Mais antigas primeiro.
  */
-export async function listStageBoard(sector: StageSector): Promise<StageOrder[]> {
-  const [active, done] = await Promise.all([
+export async function listStageBoard(sector: StageSector): Promise<{ stages: StageOrder[]; cancelled: StageOrder[] }> {
+  const [active, done, cancelled] = await Promise.all([
     supabase.from('comanda_item_stages').select(STAGE_SELECT)
       .eq('sector', sector).in('status', ['pending', 'in_progress'])
       .order('created_at', { ascending: true }).limit(300),
@@ -43,11 +43,23 @@ export async function listStageBoard(sector: StageSector): Promise<StageOrder[]>
       .eq('sector', sector).eq('status', 'done').gte('finished_at', startOfToday())
       .neq('comanda_items.prep_status', 'delivered')
       .order('finished_at', { ascending: false }).limit(100),
+    // Comandas canceladas com item já em preparo/pronto: aviso até alguém confirmar que viu
+    supabase.from('comanda_item_stages').select(STAGE_SELECT)
+      .eq('sector', sector).not('cancelled_at', 'is', null).is('cancel_ack_at', null)
+      .order('cancelled_at', { ascending: true }).limit(100),
   ]);
+  if (cancelled.error) throw new Error('Erro ao carregar cancelamentos: ' + cancelled.error.message);
   if (active.error) throw new Error('Erro ao carregar pedidos: ' + active.error.message);
   if (done.error) throw new Error('Erro ao carregar finalizados: ' + done.error.message);
-  return ([...(active.data ?? []), ...(done.data ?? [])] as StageOrder[])
-    .filter((s) => notCancelled(s.comanda_items));
+  return {
+    stages: ([...(active.data ?? []), ...(done.data ?? [])] as StageOrder[]).filter((s) => notCancelled(s.comanda_items)),
+    cancelled: (cancelled.data ?? []) as StageOrder[],
+  };
+}
+
+export async function ackStageCancellation(stageId: string, sector: StageSector): Promise<void> {
+  const { error } = await supabase.rpc('ack_stage_cancellation', { p_stage_id: stageId, p_sector: sector });
+  if (error) throw new Error(error.message);
 }
 
 export async function setStageStatus(stageId: string, sector: StageSector, status: StageStatus): Promise<void> {

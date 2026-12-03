@@ -243,5 +243,9 @@ export interface ItemStage {
   started_by_name: string | null;
   finished_at: string | null;
   finished_by_name: string | null;
+  cancelled_at?: string | null;
+  cancel_reason?: string | null;
+  cancel_ack_at?: string | null;
+  cancel_ack_by_name?: string | null;
   created_at: string;
 }

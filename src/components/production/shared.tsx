@@ -39,6 +39,11 @@ export function baseName(productName: string, variant?: string | null): string {
   return productName;
 }
 
+/** Nome curto para os painéis: sem a variação e sem o prefixo "Espetinho". */
+export function shortName(productName: string, variant?: string | null): string {
+  return baseName(productName, variant).replace(/^espetinho\s+(de\s+)?/i, '');
+}
+
 export function LiveBadge({ live }: { live: boolean }) {
   return (
     <span className={`flex items-center gap-1.5 text-xs font-medium ${live ? 'text-emerald-600 dark:text-emerald-400' : 'text-zinc-400'}`}

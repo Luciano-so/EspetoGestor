@@ -1,6 +1,6 @@
 import {
   LayoutDashboard, UtensilsCrossed, DollarSign, Package, Boxes, BarChart3,
-  Users, Settings, LogOut, Flame, X, ScrollText, ChefHat, Truck,
+  Users, Settings, LogOut, Flame, X, ScrollText, ChefHat, Truck, BookOpen, ExternalLink,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 
@@ -74,6 +74,18 @@ export function Sidebar({ page, onNavigate, open, onClose, onSignOut }: SidebarP
             </button>
           );
         })}
+        <a
+          href="/cardapio"
+          target="_blank"
+          rel="noopener noreferrer"
+          onClick={onClose}
+          className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors text-zinc-400 hover:bg-zinc-800 hover:text-white"
+          title="Abre o cardápio público em uma nova aba"
+        >
+          <BookOpen size={18} className="shrink-0" />
+          Cardápio online
+          <ExternalLink size={14} className="ml-auto opacity-60" />
+        </a>
       </nav>
 
       <div className="px-3 py-4 border-t border-zinc-800">
