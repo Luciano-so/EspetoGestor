@@ -181,6 +181,9 @@ export interface StockMovement {
   quantity: number;
   description: string | null;
   user_id: string | null;
+  user_name?: string | null;
+  balance_before?: number | null;
+  balance_after?: number | null;
   created_at: string;
 }
 

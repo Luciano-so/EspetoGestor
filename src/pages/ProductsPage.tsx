@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { Plus, Pencil, Trash2, Search, Loader2, X, ListChecks, Tags } from 'lucide-react';
+import { Plus, Pencil, Trash2, Search, Loader2, X, ListChecks, Tags, Boxes } from 'lucide-react';
 import { Button } from '../components/ui/Button';
 import { Input, Select, Textarea } from '../components/ui/Input';
 import { Modal } from '../components/ui/Modal';
 import { formatCurrency } from '../lib/format';
 import { BulkVariantsModal } from '../components/products/BulkVariantsModal';
+import { StockModal } from '../components/products/StockModal';
 import {
-  listProducts, listCategories, createProduct, updateProduct, softDeleteProduct, createCategory, setProductOptions, setProductVariants,
+  registerStockMovement, listProducts, listCategories, createProduct, updateProduct, softDeleteProduct, createCategory, setProductOptions, setProductVariants,
 } from '../services/productService';
 import { PREP_FLOW_LABELS, PREP_SECTOR_LABELS, type PrepFlow, type PrepSector, type Product, type ProductCategory } from '../lib/types';
 
@@ -59,6 +60,7 @@ export function ProductsPage() {
   const [newCategory, setNewCategory] = useState('');
   const [showInactive, setShowInactive] = useState(true);
   const [bulkOpen, setBulkOpen] = useState(false);
+  const [stockProduct, setStockProduct] = useState<Product | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [optionDraft, setOptionDraft] = useState('');
 
@@ -167,7 +169,6 @@ export function ProductsPage() {
       unit: form.unit,
       sale_price: salePrice,
       cost_price: costPrice,
-      current_stock: stock,
       min_stock: minStock,
       track_stock: form.track_stock,
       active: form.active,
@@ -184,7 +185,14 @@ export function ProductsPage() {
         await updateProduct(editing.id, payload);
         productId = editing.id;
       } else {
-        productId = (await createProduct(payload)).id;
+        productId = (await createProduct({ ...payload, current_stock: 0 })).id;
+        // Estoque inicial entra como movimentação de entrada (fica no histórico)
+        if (form.track_stock && stock > 0) {
+          await registerStockMovement({
+            product: { id: productId, current_stock: 0 } as Product,
+            type: 'in', quantity: stock, description: 'Estoque inicial (cadastro do produto)', userId: '', allowNegative: false,
+          });
+        }
       }
       const before = (editing?.product_options ?? []).map((o) => o.label).join('|');
       if (pending.join('|') !== before) await setProductOptions(productId, pending);
@@ -304,6 +312,9 @@ export function ProductsPage() {
                       </td>
                       <td className="px-4 py-3">
                         <div className="flex justify-end gap-1">
+                          <button onClick={() => setStockProduct(p)} className="p-2 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-500" title="Estoque: movimentar e histórico">
+                            <Boxes size={16} />
+                          </button>
                           <button onClick={() => openEdit(p)} className="p-2 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-500" title="Editar">
                             <Pencil size={16} />
                           </button>
@@ -321,6 +332,7 @@ export function ProductsPage() {
         )}
       </div>
 
+      <StockModal product={stockProduct} onClose={() => setStockProduct(null)} onChanged={() => { void load(); }} />
       <BulkVariantsModal open={bulkOpen} onClose={() => setBulkOpen(false)} products={products}
         onSaved={(msg) => { setNotice(msg); void load(); window.setTimeout(() => setNotice(null), 4000); }} />
       {notice && (
@@ -383,8 +395,20 @@ export function ProductsPage() {
           </div>
 
           <div className="grid grid-cols-2 gap-4">
-            <Input label="Quantidade atual" type="number" step="0.001" value={form.current_stock}
-              onChange={(e) => setForm({ ...form, current_stock: e.target.value })} disabled={!form.track_stock} />
+            {editing ? (
+              <div>
+                <Input label="Saldo atual (somente leitura)" value={`${form.current_stock} ${form.unit}`} disabled
+                  hint="Altere pelo botão Estoque, com entrada, saída ou ajuste" />
+                <button type="button" onClick={() => { const p = editing; setModalOpen(false); setStockProduct(p); }}
+                  className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-orange-600 hover:underline">
+                  <Boxes size={13} /> Movimentar estoque
+                </button>
+              </div>
+            ) : (
+              <Input label="Estoque inicial" type="number" step="0.001" min="0" value={form.current_stock}
+                onChange={(e) => setForm({ ...form, current_stock: e.target.value })} disabled={!form.track_stock}
+                hint="Registrado como entrada no histórico" />
+            )}
             <Input label="Estoque mínimo" type="number" step="0.001" value={form.min_stock}
               onChange={(e) => setForm({ ...form, min_stock: e.target.value })} disabled={!form.track_stock} />
           </div>
