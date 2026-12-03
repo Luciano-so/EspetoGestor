@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   Plus, Minus, Trash2, X, Loader2, Clock, User, StickyNote, Ban, CheckCircle2, Split,
-  Banknote, QrCode, CreditCard, Wallet, Users, Search, Receipt, Pencil, Send, Lock,
+  Banknote, QrCode, CreditCard, Wallet, Users, Search, Receipt, Pencil, Send, Lock, Undo2, AlertTriangle,
 } from 'lucide-react';
 import { Button } from '../components/ui/Button';
 import { Input, Textarea } from '../components/ui/Input';
@@ -79,6 +79,10 @@ export function ComandasPage() {
   const [orders, setOrders] = useState<ComandaOrder[]>([]);
   const [sending, setSending] = useState(false);
   const [orderTab, setOrderTab] = useState<'new' | 'sent' | 'bill'>('new');
+  // Remoções de itens já enviados ficam pendentes até a confirmação no final
+  const [pendingRemovals, setPendingRemovals] = useState<Set<string>>(new Set());
+  const [reviewRemovals, setReviewRemovals] = useState(false);
+  const [removing, setRemoving] = useState(false);
   const [productCategory, setProductCategory] = useState('all');
   const [itemQty, setItemQty] = useState('1');
   const [notesEditing, setNotesEditing] = useState('');
@@ -208,12 +212,48 @@ export function ComandasPage() {
   }
 
   async function handleRemoveItem(itemId: string) {
+    const item = items.find((i) => i.id === itemId);
+    // Já enviado: só marca; a remoção acontece ao confirmar no final
+    if (item && item.prep_status !== 'draft') {
+      setPendingRemovals((prev) => {
+        const next = new Set(prev);
+        if (next.has(itemId)) next.delete(itemId); else next.add(itemId);
+        return next;
+      });
+      return;
+    }
     try {
       await deleteComandaItem(itemId);
       await load();
     } catch (err) {
       setToast({ type: 'error', message: err instanceof Error ? err.message : 'Erro ao remover item' });
     }
+  }
+
+  async function confirmRemovals() {
+    setRemoving(true);
+    const ids = [...pendingRemovals];
+    const failed: string[] = [];
+    for (const id of ids) {
+      try {
+        await deleteComandaItem(id);
+      } catch (err) {
+        failed.push(err instanceof Error ? err.message : 'Erro ao remover item');
+      }
+    }
+    setPendingRemovals(new Set());
+    setReviewRemovals(false);
+    setRemoving(false);
+    await load();
+    if (failed.length) setToast({ type: 'error', message: failed[0] });
+    else setToast({ type: 'success', message: `${ids.length} ${ids.length === 1 ? 'item removido' : 'itens removidos'}` });
+  }
+
+  function closeDetail() {
+    if (pendingRemovals.size > 0 && !window.confirm('Há remoções marcadas que ainda não foram confirmadas. Descartar e fechar?')) return;
+    setPendingRemovals(new Set());
+    setDetailComanda(null);
+    setProductSearch('');
   }
 
   async function handleSaveNotes() {
@@ -376,6 +416,7 @@ export function ComandasPage() {
                     setDetailComanda(c);
                     setItems(c.comanda_items ?? []);
                     setOrders(c.comanda_orders ?? []);
+                    setPendingRemovals(new Set());
                     setOrderTab((c.comanda_items ?? []).some((i) => i.prep_status === 'draft') || !(c.comanda_orders ?? []).length ? 'new' : 'sent');
                     setProductCategory('all');
                     setNotesEditing(c.notes ?? '');
@@ -429,24 +470,28 @@ export function ComandasPage() {
       </Modal>
 
       {/* Comanda detail modal */}
-      <Modal open={!!detailComanda} onClose={() => { setDetailComanda(null); setProductSearch(''); }} title={`Mesa ${detailTableName || (detailComanda ? tables.find((t) => t.comanda?.id === detailComanda.id)?.number ?? '' : '')}`} wide>
+      <Modal open={!!detailComanda} onClose={closeDetail} title={`Mesa ${detailTableName || (detailComanda ? tables.find((t) => t.comanda?.id === detailComanda.id)?.number ?? '' : '')}`} wide>
         {detailComanda && (() => {
           const isOpen = detailComanda.status === 'open';
           const drafts = items.filter((i) => i.prep_status === 'draft');
           const renderItem = (i: (typeof items)[number]) => {
             const locked = i.prep_status === 'delivered';
+            const marked = pendingRemovals.has(i.id);
             return (
-                    <div key={i.id} className="group px-4 py-2.5">
+                    <div key={i.id} className={`group px-4 py-2.5 ${marked ? 'bg-red-50 dark:bg-red-500/10' : ''}`}>
                       <div className="flex items-start gap-2.5">
                         <span className="mt-0.5 shrink-0 min-w-[2rem] rounded-md bg-zinc-100 dark:bg-zinc-800 px-1.5 py-0.5 text-center text-xs font-bold text-zinc-700 dark:text-zinc-300 tabular-nums">
                           {i.quantity}×
                         </span>
                         <div className="flex-1 min-w-0">
                           <div className="flex items-start gap-2">
-                            <p className="flex-1 min-w-0 text-sm font-medium leading-snug text-zinc-900 dark:text-white">{i.product_name}</p>
-                            <span className="shrink-0 whitespace-nowrap text-sm font-semibold text-zinc-900 dark:text-white tabular-nums">{formatCurrency(i.total)}</span>
+                            <p className={`flex-1 min-w-0 text-sm font-medium leading-snug ${marked ? 'line-through text-zinc-400' : 'text-zinc-900 dark:text-white'}`}>{i.product_name}</p>
+                            <span className={`shrink-0 whitespace-nowrap text-sm font-semibold tabular-nums ${marked ? 'line-through text-zinc-400' : 'text-zinc-900 dark:text-white'}`}>{formatCurrency(i.total)}</span>
                           </div>
                           <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                            {marked && (
+                              <span className="whitespace-nowrap rounded-full bg-red-600 px-2 py-0.5 text-[11px] font-bold text-white">Será removido</span>
+                            )}
                             {i.option_label && (
                               <span className="whitespace-nowrap rounded-md bg-orange-500/15 px-1.5 py-0.5 text-[11px] font-semibold text-orange-600 dark:text-orange-400">{i.option_label}</span>
                             )}
@@ -468,6 +513,12 @@ export function ComandasPage() {
                                 <span className="p-1 text-zinc-300 dark:text-zinc-600" title="Item entregue: não pode ser alterado nem removido">
                                   <Lock size={14} />
                                 </span>
+                              ) : marked ? (
+                                <button onClick={() => handleRemoveItem(i.id)}
+                                  className="flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-semibold text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                                  title="Desfazer: manter o item">
+                                  <Undo2 size={13} /> Desfazer
+                                </button>
                               ) : (
                                 <>
                                   <button onClick={() => startItemNote(i.id, i.notes, i.option_label)}
@@ -742,7 +793,13 @@ export function ComandasPage() {
                 <Ban size={15} /> Cancelar comanda
               </button>
               <div className="sm:ml-auto flex flex-col sm:flex-row gap-2">
-                {drafts.length > 0 ? (
+                {pendingRemovals.size > 0 && (
+                  <button type="button" onClick={() => setReviewRemovals(true)}
+                    className="flex items-center justify-center gap-2 rounded-xl bg-red-600 hover:bg-red-700 px-5 py-3 text-base font-bold text-white shadow-sm">
+                    <Trash2 size={18} /> Revisar remoções ({pendingRemovals.size})
+                  </button>
+                )}
+                {pendingRemovals.size > 0 ? null : drafts.length > 0 ? (
                   <button type="button" onClick={handleSendOrder} disabled={sending}
                     className="flex items-center justify-center gap-2 rounded-xl bg-orange-600 hover:bg-orange-700 px-6 py-3 text-base font-bold text-white shadow-sm disabled:opacity-60">
                     {sending ? <Loader2 size={18} className="animate-spin" /> : <Send size={18} />}
@@ -757,7 +814,7 @@ export function ComandasPage() {
                     <Pencil size={15} /> Voltar para edição
                   </Button>
                 )}
-                {drafts.length === 0 && (
+                {drafts.length === 0 && pendingRemovals.size === 0 && (
                   <Button variant="success" onClick={openPayment} disabled={items.length === 0}>
                     <CheckCircle2 size={16} /> Fechar conta · {formatCurrency(comandaTotal)}
                   </Button>
@@ -875,6 +932,48 @@ export function ComandasPage() {
             <Button onClick={handleSaveNotes}>Salvar</Button>
           </div>
         </div>
+      </Modal>
+
+      {/* Confirmação das remoções */}
+      <Modal open={reviewRemovals} onClose={() => !removing && setReviewRemovals(false)} title="Confirmar remoção de itens">
+        {(() => {
+          const list = items.filter((i) => pendingRemovals.has(i.id));
+          const inProduction = list.filter((i) => ['waiting_production', 'in_production', 'waiting_kitchen', 'waiting_grill', 'ready'].includes(i.prep_status ?? ''));
+          return (
+            <div className="space-y-4">
+              {inProduction.length > 0 && (
+                <div className="flex gap-2 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 dark:bg-amber-500/10 dark:border-amber-500/30 dark:text-amber-300 px-3 py-2.5 text-sm">
+                  <AlertTriangle size={18} className="shrink-0 mt-0.5" />
+                  <span>
+                    {inProduction.length === 1 ? '1 item já está' : `${inProduction.length} itens já estão`} na produção.
+                    Quem já começou o preparo receberá um aviso para parar e precisará confirmar que viu.
+                  </span>
+                </div>
+              )}
+              <div className="rounded-xl border border-zinc-200 dark:border-zinc-700 divide-y divide-zinc-100 dark:divide-zinc-800">
+                {list.map((i) => (
+                  <div key={i.id} className="flex items-center gap-3 px-3 py-2 text-sm">
+                    <span className="font-bold tabular-nums text-zinc-700 dark:text-zinc-300">{i.quantity}×</span>
+                    <span className="flex-1 min-w-0 text-zinc-900 dark:text-white">{i.product_name}</span>
+                    {i.prep_status && i.prep_status !== 'none' && (
+                      <span className={`whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold ${PREP_STATUS_CHIP[i.prep_status]}`}>{PREP_STATUS_LABELS[i.prep_status]}</span>
+                    )}
+                    <span className="whitespace-nowrap font-semibold tabular-nums">{formatCurrency(i.total)}</span>
+                  </div>
+                ))}
+              </div>
+              <p className="text-sm text-zinc-500">
+                A conta diminui {formatCurrency(list.reduce((acc, i) => acc + Number(i.total), 0))}. A remoção fica registrada no histórico da comanda.
+              </p>
+              <div className="flex justify-end gap-2">
+                <Button variant="secondary" onClick={() => setReviewRemovals(false)} disabled={removing}>Voltar</Button>
+                <Button variant="danger" onClick={confirmRemovals} disabled={removing}>
+                  {removing ? <Loader2 size={16} className="animate-spin" /> : <Trash2 size={16} />} Confirmar remoção
+                </Button>
+              </div>
+            </div>
+          );
+        })()}
       </Modal>
 
       {/* Cancel modal */}
