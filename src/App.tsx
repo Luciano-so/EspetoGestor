@@ -6,7 +6,8 @@ import { LoginPage } from './pages/LoginPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { ComandasPage } from './pages/ComandasPage';
 import { ComandaHistoryPage } from './pages/ComandaHistoryPage';
-import { PrepBoardPage } from './pages/PrepBoardPage';
+import { ProductionPanelPage } from './pages/ProductionPanelPage';
+import { DeliveryPage } from './pages/DeliveryPage';
 import { CashPage } from './pages/CashPage';
 import { ProductsPage } from './pages/ProductsPage';
 import { StockPage } from './pages/StockPage';
@@ -18,8 +19,9 @@ import { getSetting } from './services/settingsService';
 const TITLES: Record<PageKey, string> = {
   dashboard: 'Dashboard',
   comandas: 'Comandas / Mesas',
+  grill: 'Painel da Churrasqueira',
   kitchen: 'Painel da Cozinha',
-  buffet: 'Painel do Buffet',
+  delivery: 'Fila de Entrega',
   history: 'Histórico de comandas',
   cash: 'Caixa',
   products: 'Produtos',
@@ -68,8 +70,9 @@ function Shell() {
           <main className="flex-1 p-4 sm:p-6 print:p-0">
             {page === 'dashboard' && <DashboardPage />}
             {page === 'comandas' && <ComandasPage />}
-            {page === 'kitchen' && <PrepBoardPage initialSector="kitchen" />}
-            {page === 'buffet' && <PrepBoardPage initialSector="buffet" />}
+            {page === 'grill' && <ProductionPanelPage key="grill" sector="grill" />}
+            {page === 'kitchen' && <ProductionPanelPage key="kitchen" sector="kitchen" />}
+            {page === 'delivery' && <DeliveryPage />}
             {page === 'history' && <ComandaHistoryPage />}
             {page === 'cash' && <CashPage />}
             {page === 'products' && <ProductsPage />}

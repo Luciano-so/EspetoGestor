@@ -14,11 +14,14 @@ import {
 } from '../lib/types';
 
 const PREP_STATUS_CHIP: Record<PrepStatus, string> = {
-  pending: 'bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-400',
-  preparing: 'bg-sky-100 text-sky-700 dark:bg-sky-500/15 dark:text-sky-400',
+  none: '',
+  waiting_production: 'bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-400',
+  in_production: 'bg-sky-100 text-sky-700 dark:bg-sky-500/15 dark:text-sky-400',
+  waiting_kitchen: 'bg-violet-100 text-violet-700 dark:bg-violet-500/15 dark:text-violet-400',
+  waiting_grill: 'bg-violet-100 text-violet-700 dark:bg-violet-500/15 dark:text-violet-400',
   ready: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400',
   delivered: 'bg-zinc-200 text-zinc-600 dark:bg-zinc-700 dark:text-zinc-300',
-};
+}
 import { addTable, listTables, openComanda, listComandaItems, addComandaItem, deleteComandaItem, updateComandaItemNotes, updateComandaNotes, markAwaitingPayment, reopenComanda, cancelComanda, closeComanda } from '../services/comandaService';
 import { listProducts } from '../services/productService';
 import { getSetting } from '../services/settingsService';
@@ -493,10 +496,10 @@ export function ComandasPage() {
                             {i.product_name}
                             {i.option_label && <span className="ml-1.5 rounded-md bg-orange-500/15 px-1.5 py-0.5 text-xs font-semibold text-orange-600 dark:text-orange-400">{i.option_label}</span>}
                           </p>
-                          {i.prep_status && i.prep_sector && (
+                          {i.prep_status && i.prep_status !== 'none' && (
                             <span className={`mt-0.5 inline-block rounded-full px-2 py-0.5 text-[11px] font-semibold ${PREP_STATUS_CHIP[i.prep_status]}`}
-                              title={`Setor: ${PREP_SECTOR_LABELS[i.prep_sector]}`}>
-                              {PREP_SECTOR_LABELS[i.prep_sector]} · {PREP_STATUS_LABELS[i.prep_status]}
+                              title={i.prep_sector ? `Setor: ${PREP_SECTOR_LABELS[i.prep_sector]}` : undefined}>
+                              {PREP_STATUS_LABELS[i.prep_status]}
                             </span>
                           )}
                           {i.notes && noteItemId !== i.id ? (

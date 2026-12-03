@@ -1,11 +1,11 @@
 import {
   LayoutDashboard, UtensilsCrossed, DollarSign, Package, Boxes, BarChart3,
-  Users, Settings, LogOut, Flame, X, ScrollText, ChefHat, CupSoda,
+  Users, Settings, LogOut, Flame, X, ScrollText, ChefHat, Truck,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 
 export type PageKey =
-  | 'dashboard' | 'comandas' | 'kitchen' | 'buffet' | 'history' | 'cash' | 'products' | 'stock'
+  | 'dashboard' | 'comandas' | 'grill' | 'kitchen' | 'delivery' | 'history' | 'cash' | 'products' | 'stock'
   | 'reports' | 'users' | 'settings';
 
 interface SidebarProps {
@@ -26,8 +26,9 @@ interface NavItem {
 const items: NavItem[] = [
   { key: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { key: 'comandas', label: 'Comandas / Mesas', icon: UtensilsCrossed },
-  { key: 'kitchen', label: 'Painel da Cozinha', icon: ChefHat },
-  { key: 'buffet', label: 'Painel do Buffet', icon: CupSoda },
+  { key: 'grill', label: 'Churrasqueira', icon: Flame },
+  { key: 'kitchen', label: 'Cozinha', icon: ChefHat },
+  { key: 'delivery', label: 'Entrega', icon: Truck },
   { key: 'history', label: 'Histórico de comandas', icon: ScrollText, adminOnly: true },
   { key: 'cash', label: 'Caixa', icon: DollarSign },
   { key: 'products', label: 'Produtos', icon: Package, adminOnly: true },

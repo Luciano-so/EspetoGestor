@@ -1,48 +1,104 @@
 import { supabase } from '../lib/supabase';
-import type { ComandaItem, PrepSector, PrepStatus } from '../lib/types';
+import type { ComandaItem, ItemStage, StageSector, StageStatus } from '../lib/types';
 
-export interface PrepOrder extends ComandaItem {
-  comandas: {
-    id: string;
-    status: string;
-    customer_name: string | null;
-    dining_tables: { number: number } | null;
-  };
+interface ComandaRef {
+  id: string;
+  status: string;
+  customer_name: string | null;
+  dining_tables: { number: number } | null;
 }
 
-const SELECT = '*, comandas!inner(id, status, customer_name, dining_tables(number))';
-
-/** Pedidos ativos (não entregues) do setor, mais antigos primeiro. Comandas canceladas ficam de fora. */
-export async function listPrepQueue(sector: PrepSector): Promise<PrepOrder[]> {
-  const { data, error } = await supabase
-    .from('comanda_items')
-    .select(SELECT)
-    .eq('prep_sector', sector)
-    .neq('prep_status', 'delivered')
-    .neq('comandas.status', 'cancelled')
-    .order('created_at', { ascending: true })
-    .limit(300);
-  if (error) throw new Error('Erro ao carregar pedidos: ' + error.message);
-  return (data ?? []) as PrepOrder[];
+/** Item da comanda com a comanda de origem e as etapas (para mostrar a outra etapa no card). */
+export interface ProductionItem extends ComandaItem {
+  comandas: ComandaRef;
+  comanda_item_stages: Pick<ItemStage, 'id' | 'sector' | 'status' | 'finished_at'>[];
 }
 
-/** Pedidos entregues hoje (histórico do dia), mais recentes primeiro. */
-export async function listDeliveredToday(sector: PrepSector): Promise<PrepOrder[]> {
-  const start = new Date();
-  start.setHours(0, 0, 0, 0);
-  const { data, error } = await supabase
-    .from('comanda_items')
-    .select(SELECT)
-    .eq('prep_sector', sector)
-    .eq('prep_status', 'delivered')
-    .gte('delivered_at', start.toISOString())
-    .order('delivered_at', { ascending: false })
-    .limit(100);
-  if (error) throw new Error('Erro ao carregar entregues: ' + error.message);
-  return (data ?? []) as PrepOrder[];
+/** Etapa de um setor + item da comanda. */
+export interface StageOrder extends ItemStage {
+  comanda_items: ProductionItem;
 }
 
-export async function setPrepStatus(itemId: string, status: PrepStatus): Promise<void> {
-  const { error } = await supabase.rpc('set_prep_status', { p_item_id: itemId, p_status: status });
+const ITEM_SELECT = '*, comandas(id, status, customer_name, dining_tables(number)), comanda_item_stages(id, sector, status, finished_at)';
+const STAGE_SELECT = `*, comanda_items!inner(${ITEM_SELECT})`;
+
+function startOfToday(): string {
+  const d = new Date();
+  d.setHours(0, 0, 0, 0);
+  return d.toISOString();
+}
+
+const notCancelled = <T extends { comandas?: ComandaRef | null }>(i: T) => i.comandas?.status !== 'cancelled';
+
+/**
+ * Etapas do setor: aguardando e em preparo (todas) + finalizadas hoje cujo item ainda não foi entregue.
+ * Mais antigas primeiro.
+ */
+export async function listStageBoard(sector: StageSector): Promise<StageOrder[]> {
+  const [active, done] = await Promise.all([
+    supabase.from('comanda_item_stages').select(STAGE_SELECT)
+      .eq('sector', sector).in('status', ['pending', 'in_progress'])
+      .order('created_at', { ascending: true }).limit(300),
+    supabase.from('comanda_item_stages').select(STAGE_SELECT)
+      .eq('sector', sector).eq('status', 'done').gte('finished_at', startOfToday())
+      .neq('comanda_items.prep_status', 'delivered')
+      .order('finished_at', { ascending: false }).limit(100),
+  ]);
+  if (active.error) throw new Error('Erro ao carregar pedidos: ' + active.error.message);
+  if (done.error) throw new Error('Erro ao carregar finalizados: ' + done.error.message);
+  return ([...(active.data ?? []), ...(done.data ?? [])] as StageOrder[])
+    .filter((s) => notCancelled(s.comanda_items));
+}
+
+export async function setStageStatus(stageId: string, sector: StageSector, status: StageStatus): Promise<void> {
+  const { error } = await supabase.rpc('set_stage_status', { p_stage_id: stageId, p_sector: sector, p_status: status });
   if (error) throw new Error(error.message);
+}
+
+/** Itens liberados (todas as etapas concluídas) aguardando entrega, mais antigos primeiro. */
+export async function listDeliveryQueue(): Promise<ProductionItem[]> {
+  const { data, error } = await supabase.from('comanda_items').select(ITEM_SELECT)
+    .eq('prep_status', 'ready')
+    .order('ready_at', { ascending: true }).limit(300);
+  if (error) throw new Error('Erro ao carregar entregas: ' + error.message);
+  return ((data ?? []) as ProductionItem[]).filter(notCancelled);
+}
+
+/** Itens de produção entregues hoje, mais recentes primeiro. */
+export async function listDeliveredToday(): Promise<ProductionItem[]> {
+  const { data, error } = await supabase.from('comanda_items').select(ITEM_SELECT)
+    .eq('prep_status', 'delivered').neq('prep_flow', 'none')
+    .gte('delivered_at', startOfToday())
+    .order('delivered_at', { ascending: false }).limit(100);
+  if (error) throw new Error('Erro ao carregar entregues: ' + error.message);
+  return (data ?? []) as ProductionItem[];
+}
+
+export async function deliverItem(itemId: string): Promise<void> {
+  const { error } = await supabase.rpc('deliver_item', { p_item_id: itemId });
+  if (error) throw new Error(error.message);
+}
+
+/** Assina mudanças de produção (itens, etapas e comandas) e chama onChange — agrupando rajadas. */
+export function subscribeProduction(name: string, onChange: () => void, onStatus: (live: boolean) => void): () => void {
+  let timer: number | undefined;
+  const fire = () => {
+    window.clearTimeout(timer);
+    timer = window.setTimeout(onChange, 300);
+  };
+  const channel = supabase
+    .channel(`production-${name}`)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'comanda_item_stages' }, fire)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'comanda_items' }, fire)
+    .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'comandas' }, fire)
+    .subscribe((status) => onStatus(status === 'SUBSCRIBED'));
+  const poll = window.setInterval(onChange, 20000);
+  const onFocus = () => onChange();
+  window.addEventListener('focus', onFocus);
+  return () => {
+    window.clearTimeout(timer);
+    window.clearInterval(poll);
+    window.removeEventListener('focus', onFocus);
+    void supabase.removeChannel(channel);
+  };
 }

@@ -14,7 +14,7 @@ export async function listProducts(includeInactive = true): Promise<Product[]> {
   // Opções e variações são carregadas à parte: se as tabelas ainda não existirem, os produtos continuam funcionando.
   const [optRes, varRes] = await Promise.all([
     supabase.from('product_options').select('id, product_id, label, sort_order').order('sort_order'),
-    supabase.from('product_variants').select('id, product_id, name, price, sort_order').order('sort_order'),
+    supabase.from('product_variants').select('id, product_id, name, price, sort_order, prep_flow').order('sort_order'),
   ]);
   if (optRes.error) console.warn('Opções de produto indisponíveis:', optRes.error.message);
   if (varRes.error) console.warn('Variações de produto indisponíveis:', varRes.error.message);
@@ -70,6 +70,7 @@ export async function createProduct(input: {
   track_stock: boolean;
   active: boolean;
   prep_sector: string;
+  prep_flow: string;
 }): Promise<Product> {
   const { data, error } = await supabase.from('products').insert(input).select().single();
   if (error) throw new Error('Erro ao cadastrar produto: ' + error.message);
@@ -92,13 +93,16 @@ export async function setProductOptions(productId: string, labels: string[]): Pr
   if (error) throw new Error('Erro ao salvar opções: ' + error.message);
 }
 
-export async function setProductVariants(productId: string, variants: { name: string; price: number }[]): Promise<void> {
+export async function setProductVariants(
+  productId: string,
+  variants: { name: string; price: number; prep_flow: string | null }[],
+): Promise<void> {
   const { error: delError } = await supabase.from('product_variants').delete().eq('product_id', productId);
   if (delError) throw new Error('Erro ao salvar variações: ' + delError.message);
   if (variants.length === 0) return;
   const { error } = await supabase
     .from('product_variants')
-    .insert(variants.map((v, i) => ({ product_id: productId, name: v.name, price: v.price, sort_order: i })));
+    .insert(variants.map((v, i) => ({ product_id: productId, name: v.name, price: v.price, prep_flow: v.prep_flow, sort_order: i })));
   if (error) throw new Error('Erro ao salvar variações: ' + error.message);
 }
 

@@ -242,7 +242,7 @@ export function ComandaHistoryPage() {
                             {formatCurrency(i.unit_price)} un. · {formatTime(i.created_at)}
                             {i.notes && <> · obs.: {i.notes}</>}
                             {i.prep_sector && i.prep_status && (
-                              <> · {PREP_SECTOR_LABELS[i.prep_sector]}: {PREP_STATUS_LABELS[i.prep_status]}
+                              <> · {PREP_SECTOR_LABELS[i.prep_sector]}{i.prep_status !== 'none' && <>: {PREP_STATUS_LABELS[i.prep_status]}</>}
                                 {i.delivered_at && i.prep_status === 'delivered' && <> às {formatTime(i.delivered_at)}</>}</>
                             )}
                           </p>

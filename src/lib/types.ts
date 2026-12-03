@@ -28,6 +28,7 @@ export interface Product {
   product_options?: ProductOption[];
   product_variants?: ProductVariant[];
   prep_sector: PrepSector;
+  prep_flow: PrepFlow;
   track_stock: boolean;
   active: boolean;
   deleted_at: string | null;
@@ -67,6 +68,8 @@ export interface ComandaItem {
   variant_label?: string | null;
   prep_sector?: PrepSector;
   prep_status?: PrepStatus;
+  prep_flow?: PrepFlow;
+  delivered_by_name?: string | null;
   preparing_at?: string | null;
   ready_at?: string | null;
   delivered_at?: string | null;
@@ -79,6 +82,7 @@ export interface ProductVariant {
   product_id: string;
   name: string;
   price: number;
+  prep_flow?: PrepFlow | null;
   sort_order: number;
 }
 
@@ -186,7 +190,11 @@ export interface ComandaEvent {
 }
 
 export type PrepSector = 'kitchen' | 'buffet' | 'other';
-export type PrepStatus = 'pending' | 'preparing' | 'ready' | 'delivered';
+export type PrepFlow = 'none' | 'kitchen' | 'grill' | 'grill_kitchen';
+export type PrepStatus =
+  | 'none' | 'waiting_production' | 'in_production' | 'waiting_kitchen' | 'waiting_grill' | 'ready' | 'delivered';
+export type StageSector = 'grill' | 'kitchen';
+export type StageStatus = 'pending' | 'in_progress' | 'done';
 
 export const PREP_SECTOR_LABELS: Record<PrepSector, string> = {
   kitchen: 'Cozinha',
@@ -194,9 +202,43 @@ export const PREP_SECTOR_LABELS: Record<PrepSector, string> = {
   other: 'Outros',
 };
 
+export const PREP_FLOW_LABELS: Record<PrepFlow, string> = {
+  none: 'Sem produção',
+  kitchen: 'Somente cozinha',
+  grill: 'Somente churrasqueira',
+  grill_kitchen: 'Churrasqueira + cozinha',
+};
+
 export const PREP_STATUS_LABELS: Record<PrepStatus, string> = {
-  pending: 'Aguardando',
-  preparing: 'Em preparação',
-  ready: 'Pronto',
+  none: 'Sem produção',
+  waiting_production: 'Aguardando produção',
+  in_production: 'Em produção',
+  waiting_kitchen: 'Aguardando complementos',
+  waiting_grill: 'Aguardando churrasqueira',
+  ready: 'Aguardando entrega',
   delivered: 'Entregue',
 };
+
+export const STAGE_SECTOR_LABELS: Record<StageSector, string> = {
+  grill: 'Churrasqueira',
+  kitchen: 'Cozinha',
+};
+
+export const STAGE_STATUS_LABELS: Record<StageStatus, string> = {
+  pending: 'Aguardando',
+  in_progress: 'Em preparo',
+  done: 'Pronto',
+};
+
+export interface ItemStage {
+  id: string;
+  comanda_item_id: string;
+  comanda_id: string;
+  sector: StageSector;
+  status: StageStatus;
+  started_at: string | null;
+  started_by_name: string | null;
+  finished_at: string | null;
+  finished_by_name: string | null;
+  created_at: string;
+}
