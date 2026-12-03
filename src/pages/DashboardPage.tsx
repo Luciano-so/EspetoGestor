@@ -46,7 +46,6 @@ export function DashboardPage() {
           .select('id, name, current_stock, min_stock, unit')
           .eq('active', true)
           .eq('track_stock', true)
-          .filter('current_stock', 'lte', 'min_stock')
           .order('name'),
         supabase.from('cash_sessions').select('*').eq('status', 'open').maybeSingle(),
       ]);
@@ -79,7 +78,7 @@ export function DashboardPage() {
         pixReceived: pix,
         cardDebitReceived: debit,
         cardCreditReceived: credit,
-        lowStockProducts: lowStockRes.data ?? [],
+        lowStockProducts: (lowStockRes.data ?? []).filter((p) => Number(p.current_stock) <= Number(p.min_stock)),
       });
       setSession((sessionRes.data as CashSession) ?? null);
     } catch (err) {

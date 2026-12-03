@@ -59,6 +59,7 @@ export interface ComandaItem {
   unit_price: number;
   quantity: number;
   total: number;
+  notes?: string | null;
   created_at: string;
 }
 

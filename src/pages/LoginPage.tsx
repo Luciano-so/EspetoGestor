@@ -27,45 +27,73 @@ export function LoginPage() {
     }
   }
 
+  const canSubmit = emailOrUsername.trim() !== '' && password !== '' && !loading;
+  const display = { fontFamily: "'Barlow Condensed', sans-serif" };
+  const inputCls =
+    'w-full rounded-lg border border-zinc-300 bg-white px-3 py-2.5 text-sm text-zinc-900 shadow-sm focus:outline-none focus:ring-2 focus:ring-orange-500/40 focus:border-orange-500 transition-colors';
+
   return (
-    <div className="min-h-screen bg-zinc-950 flex items-center justify-center p-4">
-      <div className="w-full max-w-sm">
-        <div className="flex flex-col items-center mb-8">
-          <div className="w-16 h-16 rounded-2xl bg-orange-600 flex items-center justify-center shadow-lg shadow-orange-600/30 mb-4">
-            <Flame size={32} className="text-white" />
+    <div className="min-h-screen flex flex-col lg:flex-row" style={{ fontFamily: "'Barlow', sans-serif" }}>
+      {/* Painel esquerdo */}
+      <aside
+        className="relative lg:w-1/2 flex flex-col justify-between p-8 lg:p-12 text-white overflow-hidden"
+        style={{
+          background:
+            'radial-gradient(ellipse 60% 45% at 50% 0%, rgba(154,52,18,0.55), transparent 70%), #100c0a',
+        }}
+      >
+        <div className="flex items-center gap-3">
+          <div className="w-9 h-9 rounded-lg bg-gradient-to-br from-orange-500 to-orange-600 flex items-center justify-center">
+            <Flame size={20} className="text-white" />
           </div>
-          <h1 className="text-2xl font-bold text-white">EspetoGestor</h1>
-          <p className="text-sm text-zinc-400 mt-1">Gestão de espetaria</p>
+          <span className="text-2xl font-bold" style={display}>EspetoGestor</span>
         </div>
 
-        <form onSubmit={handleSubmit} className="bg-zinc-900 rounded-2xl p-6 shadow-xl space-y-4 border border-zinc-800">
+        <div className="my-12 lg:my-0 max-w-md">
+          <h1 className="text-4xl lg:text-5xl font-bold leading-tight" style={display}>
+            Mesas, comandas, caixa e estoque <span className="text-orange-500">na brasa.</span>
+          </h1>
+          <p className="mt-4 text-lg text-zinc-300">
+            Abra a mesa, lance os espetinhos, feche a conta. O resto o sistema faz.
+          </p>
+        </div>
+
+        <p className="hidden lg:block text-sm text-zinc-500">Gestão simples para espetarias</p>
+      </aside>
+
+      {/* Painel direito */}
+      <main className="flex-1 bg-stone-100 flex items-center justify-center p-8">
+        <form onSubmit={handleSubmit} className="w-full max-w-sm space-y-5">
+          <div>
+            <h2 className="text-3xl font-bold text-zinc-900" style={display}>Entrar</h2>
+            <p className="text-sm text-zinc-500 mt-1">Use seu usuário ou e-mail e senha.</p>
+          </div>
+
           <label className="block">
-            <span className="block text-sm font-medium text-zinc-300 mb-1.5">Usuário ou e-mail</span>
+            <span className="block text-sm font-medium text-zinc-800 mb-1.5">Usuário ou e-mail</span>
             <input
               type="text"
               value={emailOrUsername}
               onChange={(e) => setEmailOrUsername(e.target.value)}
               autoComplete="username"
-              className="w-full rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-2.5 text-sm text-white placeholder-zinc-500 focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-orange-500"
-              placeholder="admin@espetaria.com"
+              className={inputCls}
             />
           </label>
 
           <label className="block">
-            <span className="block text-sm font-medium text-zinc-300 mb-1.5">Senha</span>
+            <span className="block text-sm font-medium text-zinc-800 mb-1.5">Senha</span>
             <div className="relative">
               <input
                 type={showPassword ? 'text' : 'password'}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 autoComplete="current-password"
-                className="w-full rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-2.5 pr-11 text-sm text-white placeholder-zinc-500 focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-orange-500"
-                placeholder="••••••••"
+                className={`${inputCls} pr-11`}
               />
               <button
                 type="button"
                 onClick={() => setShowPassword((v) => !v)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-zinc-300"
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-zinc-800"
                 aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
               >
                 {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
@@ -74,25 +102,21 @@ export function LoginPage() {
           </label>
 
           {error && (
-            <div className="rounded-lg bg-red-500/10 border border-red-500/30 px-3 py-2.5 text-sm text-red-400">
+            <div className="rounded-lg bg-red-50 border border-red-200 px-3 py-2.5 text-sm text-red-600">
               {error}
             </div>
           )}
 
           <button
             type="submit"
-            disabled={loading}
-            className="w-full flex items-center justify-center gap-2 rounded-lg bg-orange-600 hover:bg-orange-700 py-2.5 text-sm font-semibold text-white transition-colors disabled:opacity-60"
+            disabled={!canSubmit}
+            className="w-full flex items-center justify-center gap-2 rounded-lg bg-orange-600 hover:bg-orange-700 py-3 text-base font-semibold text-white shadow-sm transition-colors disabled:bg-orange-300 disabled:cursor-not-allowed"
           >
             {loading && <Loader2 size={16} className="animate-spin" />}
             Entrar
           </button>
-
-          <p className="text-xs text-center text-zinc-500">
-            Acesso restrito a usuários do estabelecimento.
-          </p>
         </form>
-      </div>
+      </main>
     </div>
   );
 }

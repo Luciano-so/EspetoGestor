@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   Plus, Minus, Trash2, X, Loader2, Clock, User, StickyNote, Ban, CheckCircle2, Split,
+  Banknote, QrCode, CreditCard, Wallet, Users, Search, Receipt, Pencil,
 } from 'lucide-react';
 import { Button } from '../components/ui/Button';
 import { Input, Textarea } from '../components/ui/Input';
@@ -8,12 +9,45 @@ import { Modal } from '../components/ui/Modal';
 import { Toast, type ToastState } from '../components/ui/Toast';
 import { formatCurrency, formatTime } from '../lib/format';
 import { PAYMENT_METHOD_LABELS, type Comanda, type PaymentMethod, type Product, type SalePayment, type TableWithState } from '../lib/types';
-import { listTables, openComanda, listComandaItems, addComandaItem, deleteComandaItem, updateComandaNotes, markAwaitingPayment, cancelComanda, closeComanda } from '../services/comandaService';
+import { addTable, listTables, openComanda, listComandaItems, addComandaItem, deleteComandaItem, updateComandaItemNotes, updateComandaNotes, markAwaitingPayment, reopenComanda, cancelComanda, closeComanda } from '../services/comandaService';
 import { listProducts } from '../services/productService';
 import { getSetting } from '../services/settingsService';
 import { useAuth } from '../context/AuthContext';
 
+const NOTE_SUGGESTIONS = ['Mal passado', 'Ao ponto', 'Bem passado', 'Sem sal', 'Sem cebola', 'Com farofa'];
 const PAYMENT_METHODS: PaymentMethod[] = ['cash', 'pix', 'card_debit', 'card_credit'];
+const METHOD_UI: Record<PaymentMethod, { icon: typeof Banknote; short: string }> = {
+  cash: { icon: Banknote, short: 'Dinheiro' },
+  pix: { icon: QrCode, short: 'Pix' },
+  card_debit: { icon: CreditCard, short: 'Débito' },
+  card_credit: { icon: Wallet, short: 'Crédito' },
+};
+
+function AmountInput({ value, onChange }: { value: number; onChange: (v: number) => void }) {
+  const fmt = (v: number) => (v ? v.toFixed(2).replace('.', ',') : '');
+  const [text, setText] = useState(fmt(value));
+  const [focused, setFocused] = useState(false);
+  useEffect(() => { if (!focused) setText(fmt(value)); }, [value, focused]);
+  return (
+    <div className="relative w-32 shrink-0">
+      <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-zinc-400">R$</span>
+      <input
+        inputMode="decimal"
+        value={text}
+        placeholder="0,00"
+        onFocus={(e) => { setFocused(true); e.target.select(); }}
+        onBlur={() => setFocused(false)}
+        onChange={(e) => {
+          const t = e.target.value.replace(/[^\d,.]/g, '');
+          setText(t);
+          const n = parseFloat(t.replace(',', '.'));
+          onChange(isNaN(n) ? 0 : Math.round(n * 100) / 100);
+        }}
+        className="w-full rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 pl-9 pr-3 py-2 text-right text-sm font-semibold tabular-nums text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-orange-500"
+      />
+    </div>
+  );
+}
 
 export function ComandasPage() {
   const { user, isAdmin } = useAuth();
@@ -28,8 +62,7 @@ export function ComandasPage() {
 
   const [detailComanda, setDetailComanda] = useState<Comanda | null>(null);
   const [detailTableName, setDetailTableName] = useState(0);
-  const [items, setItems] = useState<{ id: string; product_id: string; product_name: string; unit_price: number; quantity: number; total: number }[]>([]);
-  const [selectedProduct, setSelectedProduct] = useState('');
+  const [items, setItems] = useState<{ id: string; product_id: string; product_name: string; unit_price: number; quantity: number; total: number; notes?: string | null }[]>([]);
   const [itemQty, setItemQty] = useState('1');
   const [notesEditing, setNotesEditing] = useState('');
   const [notesOpen, setNotesOpen] = useState(false);
@@ -78,19 +111,45 @@ export function ComandasPage() {
     }
   }
 
-  async function handleAddItem() {
+  const [productSearch, setProductSearch] = useState('');
+  const [addingId, setAddingId] = useState<string | null>(null);
+
+  async function quickAdd(product: Product) {
     if (!detailComanda) return;
-    const product = products.find((p) => p.id === selectedProduct);
     const qty = parseFloat(itemQty.replace(',', '.'));
-    if (!product) return setToast({ type: 'error', message: 'Selecione um produto' });
     if (isNaN(qty) || qty <= 0) return setToast({ type: 'error', message: 'Quantidade inválida' });
+    setAddingId(product.id);
     try {
       await addComandaItem(detailComanda.id, product, qty);
-      setSelectedProduct('');
       setItemQty('1');
       await load();
     } catch (err) {
       setToast({ type: 'error', message: err instanceof Error ? err.message : 'Erro ao adicionar item' });
+    } finally {
+      setAddingId(null);
+    }
+  }
+
+  const [noteItemId, setNoteItemId] = useState<string | null>(null);
+  const [noteText, setNoteText] = useState('');
+  const [savingNote, setSavingNote] = useState(false);
+
+  function startItemNote(id: string, current?: string | null) {
+    setNoteItemId(id);
+    setNoteText(current ?? '');
+  }
+
+  async function saveItemNote() {
+    if (!noteItemId) return;
+    setSavingNote(true);
+    try {
+      await updateComandaItemNotes(noteItemId, noteText);
+      setNoteItemId(null);
+      await load();
+    } catch (err) {
+      setToast({ type: 'error', message: err instanceof Error ? err.message : 'Erro ao salvar observação' });
+    } finally {
+      setSavingNote(false);
     }
   }
 
@@ -137,7 +196,22 @@ export function ComandasPage() {
   const paidTotal = payments.reduce((acc, p) => acc + (Number(p.amount) || 0), 0);
   const remaining = Math.max(0, Number(comandaTotal.toFixed(2)) - Number(paidTotal.toFixed(2)));
 
+  const [splitPeople, setSplitPeople] = useState('2');
+
+  function splitShares(n: number): number[] {
+    const cents = Math.round(comandaTotal * 100);
+    const base = Math.floor(cents / n);
+    const extra = cents - base * n;
+    return Array.from({ length: n }, (_, i) => (base + (i < extra ? 1 : 0)) / 100);
+  }
+
+  function applySplit() {
+    const n = Math.max(1, Math.min(50, parseInt(splitPeople, 10) || 1));
+    setPayments(splitShares(n).map((amount) => ({ method: 'pix' as PaymentMethod, amount })));
+  }
+
   function openPayment() {
+    setSplitPeople('2');
     setPayments([{ method: 'cash', amount: Number(comandaTotal.toFixed(2)) }]);
     setPaymentOpen(true);
   }
@@ -178,19 +252,55 @@ export function ComandasPage() {
 
   async function handleAwaitingPayment() {
     if (!detailComanda) return;
-    await markAwaitingPayment(detailComanda.id);
-    await load();
+    try {
+      await markAwaitingPayment(detailComanda.id);
+      await load();
+    } catch (err) {
+      setToast({ type: 'error', message: err instanceof Error ? err.message : 'Erro ao atualizar comanda' });
+    }
+  }
+
+  async function handleReopen() {
+    if (!detailComanda) return;
+    try {
+      await reopenComanda(detailComanda.id);
+      await load();
+    } catch (err) {
+      setToast({ type: 'error', message: err instanceof Error ? err.message : 'Erro ao reabrir comanda' });
+    }
   }
 
   const activeProducts = products;
+  const [addingTable, setAddingTable] = useState(false);
+
+  async function handleAddTable() {
+    setAddingTable(true);
+    try {
+      const n = await addTable();
+      setToast({ type: 'success', message: `Mesa ${n} adicionada` });
+      await load();
+    } catch (err) {
+      setToast({ type: 'error', message: err instanceof Error ? err.message : 'Erro ao adicionar mesa' });
+    } finally {
+      setAddingTable(false);
+    }
+  }
 
   return (
     <div className="space-y-4">
       {toast && <Toast toast={toast} onClose={() => setToast(null)} />}
 
-      <p className="text-sm text-zinc-500">
-        Toque em uma mesa livre para abrir a comanda, ou em uma mesa ocupada para gerenciar os itens.
-      </p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm text-zinc-500">
+          Toque em uma mesa livre para abrir a comanda, ou em uma mesa ocupada para gerenciar os itens.
+        </p>
+        {isAdmin && (
+          <Button onClick={handleAddTable} disabled={addingTable}>
+            {addingTable ? <Loader2 size={16} className="animate-spin" /> : <Plus size={16} />}
+            Adicionar mesa
+          </Button>
+        )}
+      </div>
 
       {loading ? (
         <div className="flex items-center justify-center py-20 text-zinc-500">
@@ -256,107 +366,194 @@ export function ComandasPage() {
       </Modal>
 
       {/* Comanda detail modal */}
-      <Modal open={!!detailComanda} onClose={() => setDetailComanda(null)} title={`Comanda — Mesa ${detailTableName || (detailComanda ? tables.find((t) => t.comanda?.id === detailComanda.id)?.number ?? '' : '')}`} wide>
-        {detailComanda && (
+      <Modal open={!!detailComanda} onClose={() => { setDetailComanda(null); setProductSearch(''); }} title={`Mesa ${detailTableName || (detailComanda ? tables.find((t) => t.comanda?.id === detailComanda.id)?.number ?? '' : '')}`} wide>
+        {detailComanda && (() => {
+          const isOpen = detailComanda.status === 'open';
+          const q = productSearch.trim().toLowerCase();
+          const filtered = activeProducts.filter((p) => !q || p.name.toLowerCase().includes(q));
+          const qtyNum = parseFloat(itemQty.replace(',', '.')) || 1;
+          return (
           <div className="space-y-4">
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-zinc-600 dark:text-zinc-400">
-              <span className="flex items-center gap-1"><Clock size={14} /> Aberta às {formatTime(detailComanda.opened_at)}</span>
+            {/* Info bar */}
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <span className={`rounded-full px-2.5 py-1 font-semibold ${isOpen ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400' : 'bg-amber-500/15 text-amber-600 dark:text-amber-400'}`}>
+                {isOpen ? 'Aberta' : 'Aguardando pagamento'}
+              </span>
+              <span className="flex items-center gap-1 rounded-full bg-zinc-100 dark:bg-zinc-800 px-2.5 py-1 text-zinc-600 dark:text-zinc-400">
+                <Clock size={12} /> {formatTime(detailComanda.opened_at)}
+              </span>
               {detailComanda.customer_name && (
-                <span className="flex items-center gap-1"><User size={14} /> {detailComanda.customer_name}</span>
-              )}
-              {detailComanda.notes && (
-                <span className="flex items-center gap-1"><StickyNote size={14} /> {detailComanda.notes}</span>
+                <span className="flex items-center gap-1 rounded-full bg-zinc-100 dark:bg-zinc-800 px-2.5 py-1 text-zinc-600 dark:text-zinc-400">
+                  <User size={12} /> {detailComanda.customer_name}
+                </span>
               )}
               <button
                 onClick={() => { setNotesEditing(detailComanda.notes ?? ''); setNotesOpen(true); }}
-                className="text-orange-600 hover:underline text-xs font-medium"
+                className="flex items-center gap-1 rounded-full border border-dashed border-zinc-300 dark:border-zinc-700 px-2.5 py-1 text-zinc-500 hover:text-orange-600 hover:border-orange-400 max-w-xs"
+                title="Editar observações"
               >
-                Editar observações
+                {detailComanda.notes ? <StickyNote size={12} /> : <Pencil size={12} />}
+                <span className="truncate">{detailComanda.notes || 'Adicionar observação'}</span>
               </button>
             </div>
 
-            {items.length === 0 ? (
-              <p className="text-sm text-zinc-500 py-4 text-center">Nenhum item lançado ainda.</p>
-            ) : (
-              <div className="rounded-xl border border-zinc-200 dark:border-zinc-700 overflow-hidden">
-                <table className="w-full text-sm">
-                  <thead className="bg-zinc-50 dark:bg-zinc-800/60">
-                    <tr className="text-left text-zinc-500 text-xs">
-                      <th className="px-3 py-2 font-medium">Item</th>
-                      <th className="px-3 py-2 font-medium text-center">Qtd.</th>
-                      <th className="px-3 py-2 font-medium text-right">Unit.</th>
-                      <th className="px-3 py-2 font-medium text-right">Total</th>
-                      <th className="px-3 py-2" />
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
-                    {items.map((i) => (
-                      <tr key={i.id} className="text-zinc-800 dark:text-zinc-200">
-                        <td className="px-3 py-2">{i.product_name}</td>
-                        <td className="px-3 py-2 text-center">{i.quantity}</td>
-                        <td className="px-3 py-2 text-right">{formatCurrency(i.unit_price)}</td>
-                        <td className="px-3 py-2 text-right font-medium">{formatCurrency(i.total)}</td>
-                        <td className="px-3 py-2 text-right">
-                          <button onClick={() => handleRemoveItem(i.id)} className="p-1.5 rounded-lg text-red-500 hover:bg-red-50 dark:hover:bg-red-900/30" title="Remover item">
-                            <Trash2 size={15} />
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
+            <div className={`grid gap-4 ${isOpen ? 'md:grid-cols-2' : ''}`}>
+              {/* Produtos */}
+              {isOpen && (
+                <section className="flex flex-col min-h-0">
+                  <div className="flex gap-2 mb-2">
+                    <div className="relative flex-1">
+                      <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
+                      <input
+                        value={productSearch}
+                        onChange={(e) => setProductSearch(e.target.value)}
+                        placeholder="Buscar produto…"
+                        className="w-full rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 pl-9 pr-3 py-2 text-sm text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-orange-500"
+                      />
+                    </div>
+                    <div className="flex items-center rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800" title="Quantidade a lançar">
+                      <button type="button" onClick={() => setItemQty(String(Math.max(1, qtyNum - 1)))} className="p-2 text-zinc-500 hover:text-orange-500" aria-label="Diminuir"><Minus size={14} /></button>
+                      <input value={itemQty} onChange={(e) => setItemQty(e.target.value)} inputMode="decimal"
+                        className="w-8 bg-transparent text-center text-sm font-bold text-zinc-900 dark:text-white focus:outline-none" />
+                      <button type="button" onClick={() => setItemQty(String(qtyNum + 1))} className="p-2 text-zinc-500 hover:text-orange-500" aria-label="Aumentar"><Plus size={14} /></button>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 overflow-y-auto max-h-[46vh] pr-1 thin-scroll content-start">
+                    {filtered.length === 0 && (
+                      <p className="col-span-2 py-8 text-center text-sm text-zinc-500">Nenhum produto encontrado.</p>
+                    )}
+                    {filtered.map((p) => {
+                      const out = p.track_stock && p.current_stock <= 0;
+                      return (
+                        <button
+                          key={p.id}
+                          type="button"
+                          onClick={() => quickAdd(p)}
+                          disabled={addingId !== null || out}
+                          className="relative text-left rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800/40 p-3 hover:border-orange-400 hover:bg-orange-50 dark:hover:bg-orange-500/10 active:scale-[0.98] transition disabled:opacity-40 disabled:cursor-not-allowed"
+                        >
+                          <p className="text-sm font-medium text-zinc-900 dark:text-white line-clamp-2 pr-5">{p.name}</p>
+                          <p className="text-sm font-semibold text-orange-600 dark:text-orange-400 mt-1">{formatCurrency(p.sale_price)}</p>
+                          {out && <p className="text-[10px] uppercase text-red-500 mt-0.5">Sem estoque</p>}
+                          <span className="absolute top-2.5 right-2.5 text-zinc-400">
+                            {addingId === p.id ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </section>
+              )}
 
-            <div className="rounded-xl bg-zinc-50 dark:bg-zinc-800/60 p-3 flex items-center justify-between">
-              <span className="text-sm text-zinc-600 dark:text-zinc-400">Valor parcial</span>
-              <span className="text-xl font-bold text-zinc-900 dark:text-white">{formatCurrency(comandaTotal)}</span>
+              {/* Pedido */}
+              <section className="flex flex-col rounded-2xl border border-zinc-200 dark:border-zinc-700 overflow-hidden">
+                <div className="flex items-center gap-2 px-4 py-3 border-b border-zinc-200 dark:border-zinc-800 text-sm font-semibold text-zinc-800 dark:text-zinc-200">
+                  <Receipt size={16} className="text-orange-500" /> Pedido
+                  <span className="text-zinc-400 font-normal">({items.length})</span>
+                </div>
+                <div className="flex-1 overflow-y-auto max-h-[40vh] thin-scroll divide-y divide-zinc-100 dark:divide-zinc-800">
+                  {items.length === 0 ? (
+                    <div className="py-10 text-center text-sm text-zinc-500">
+                      Nenhum item ainda.{isOpen && <><br />Toque em um produto para lançar.</>}
+                    </div>
+                  ) : items.map((i) => (
+                    <div key={i.id} className="group px-4 py-2.5">
+                      <div className="flex items-center gap-3">
+                        <span className="shrink-0 min-w-[2rem] rounded-md bg-zinc-100 dark:bg-zinc-800 px-1.5 py-0.5 text-center text-xs font-bold text-zinc-700 dark:text-zinc-300 tabular-nums">
+                          {i.quantity}×
+                        </span>
+                        <div className="flex-1 min-w-0">
+                          <p className="text-sm text-zinc-900 dark:text-white truncate">{i.product_name}</p>
+                          {i.notes && noteItemId !== i.id ? (
+                            <button onClick={() => startItemNote(i.id, i.notes)}
+                              className="mt-0.5 inline-flex items-center gap-1 rounded-md bg-amber-500/15 px-1.5 py-0.5 text-xs font-medium text-amber-700 dark:text-amber-400 hover:bg-amber-500/25 max-w-full">
+                              <StickyNote size={11} className="shrink-0" /> <span className="truncate">{i.notes}</span>
+                            </button>
+                          ) : (
+                            <p className="text-xs text-zinc-500">{formatCurrency(i.unit_price)} un.</p>
+                          )}
+                        </div>
+                        <span className="text-sm font-semibold text-zinc-900 dark:text-white tabular-nums">{formatCurrency(i.total)}</span>
+                        <div className="flex sm:opacity-0 sm:group-hover:opacity-100 transition">
+                          <button onClick={() => startItemNote(i.id, i.notes)}
+                            className="p-1.5 rounded-lg text-zinc-400 hover:text-orange-500 hover:bg-orange-50 dark:hover:bg-orange-500/10"
+                            title="Observação do item">
+                            <StickyNote size={15} />
+                          </button>
+                          {isOpen && (
+                            <button onClick={() => handleRemoveItem(i.id)}
+                              className="p-1.5 rounded-lg text-zinc-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/30"
+                              title="Remover item">
+                              <Trash2 size={15} />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      {noteItemId === i.id && (
+                        <div className="mt-2 ml-11 space-y-2">
+                          <div className="flex flex-wrap gap-1">
+                            {NOTE_SUGGESTIONS.map((sug) => (
+                              <button key={sug} type="button"
+                                onClick={() => setNoteText((t) => (t.trim() ? `${t.trim()}, ${sug}` : sug))}
+                                className="rounded-full border border-zinc-300 dark:border-zinc-700 px-2 py-0.5 text-xs text-zinc-600 dark:text-zinc-400 hover:border-orange-400 hover:text-orange-600">
+                                {sug}
+                              </button>
+                            ))}
+                          </div>
+                          <div className="flex gap-2">
+                            <input
+                              autoFocus
+                              value={noteText}
+                              onChange={(e) => setNoteText(e.target.value)}
+                              onKeyDown={(e) => { if (e.key === 'Enter') saveItemNote(); if (e.key === 'Escape') setNoteItemId(null); }}
+                              placeholder="Ex.: ao ponto, sem sal…"
+                              maxLength={120}
+                              className="flex-1 min-w-0 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 px-3 py-1.5 text-sm text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-orange-500"
+                            />
+                            <Button size="sm" variant="secondary" onClick={() => setNoteItemId(null)}>Cancelar</Button>
+                            <Button size="sm" onClick={saveItemNote} disabled={savingNote}>
+                              {savingNote && <Loader2 size={14} className="animate-spin" />} Salvar
+                            </Button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+                <div className="flex items-center justify-between px-4 py-3 bg-zinc-50 dark:bg-zinc-800/50 border-t border-zinc-200 dark:border-zinc-800">
+                  <span className="text-sm text-zinc-500">Total</span>
+                  <span className="text-2xl font-bold text-zinc-900 dark:text-white tabular-nums">{formatCurrency(comandaTotal)}</span>
+                </div>
+              </section>
             </div>
 
-            {detailComanda.status === 'open' && (
-              <div className="border border-zinc-200 dark:border-zinc-700 rounded-xl p-3 space-y-3">
-                <p className="text-sm font-medium text-zinc-700 dark:text-zinc-300">Lançar produto</p>
-                <div className="flex flex-col sm:flex-row gap-2">
-                  <select
-                    value={selectedProduct}
-                    onChange={(e) => setSelectedProduct(e.target.value)}
-                    className="flex-1 rounded-lg border border-zinc-300 dark:border-zinc-600 bg-white dark:bg-zinc-800 px-3 py-2.5 text-sm text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-orange-500"
-                  >
-                    <option value="">Selecione um produto…</option>
-                    {activeProducts.map((p) => (
-                      <option key={p.id} value={p.id}>{p.name} — {formatCurrency(p.sale_price)}</option>
-                    ))}
-                  </select>
-                  <input
-                    type="number" min="0.001" step="any" value={itemQty}
-                    onChange={(e) => setItemQty(e.target.value)}
-                    className="w-full sm:w-24 rounded-lg border border-zinc-300 dark:border-zinc-600 bg-white dark:bg-zinc-800 px-3 py-2.5 text-sm text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-orange-500"
-                  />
-                  <Button onClick={handleAddItem}><Plus size={16} /> Lançar</Button>
-                </div>
-              </div>
-            )}
-
-            <div className="flex flex-wrap justify-end gap-2 pt-1">
-              <Button variant="danger" size="sm" onClick={() => { setCancelTarget(detailComanda); setCancelReason(''); }}>
+            {/* Ações */}
+            <div className="flex flex-col-reverse sm:flex-row sm:items-center gap-2 border-t border-zinc-200 dark:border-zinc-800 -mx-5 px-5 pt-4">
+              <button
+                onClick={() => { setCancelTarget(detailComanda); setCancelReason(''); }}
+                className="flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20"
+              >
                 <Ban size={15} /> Cancelar comanda
-              </Button>
-              {detailComanda.status === 'open' && (
-                <Button variant="secondary" size="sm" onClick={handleAwaitingPayment}>
-                  Aguardando fechamento
+              </button>
+              <div className="sm:ml-auto flex flex-col sm:flex-row gap-2">
+                {isOpen ? (
+                  <Button variant="secondary" onClick={handleAwaitingPayment} disabled={items.length === 0}>
+                    <Clock size={15} /> Pedir a conta
+                  </Button>
+                ) : (
+                  <Button variant="secondary" onClick={handleReopen}>
+                    <Pencil size={15} /> Voltar para edição
+                  </Button>
+                )}
+                <Button variant="success" onClick={openPayment} disabled={items.length === 0}>
+                  <CheckCircle2 size={16} /> Fechar conta · {formatCurrency(comandaTotal)}
                 </Button>
-              )}
-              {detailComanda.status === 'awaiting_payment' && (
-                <Button variant="secondary" size="sm" onClick={() => load()}>
-                  <X size={15} /> Voltar para edição
-                </Button>
-              )}
-              <Button variant="success" onClick={openPayment} disabled={items.length === 0}>
-                <CheckCircle2 size={16} /> Fechar conta — {formatCurrency(comandaTotal)}
-              </Button>
+              </div>
             </div>
           </div>
-        )}
+          );
+        })()}
       </Modal>
 
       {/* Notes modal */}
@@ -385,60 +582,151 @@ export function ComandasPage() {
       </Modal>
 
       {/* Payment modal */}
-      <Modal open={paymentOpen} onClose={() => setPaymentOpen(false)} title="Fechar conta e receber">
-        {detailComanda && (
-          <div className="space-y-4">
-            <div className="rounded-xl bg-zinc-900 text-white p-4 flex items-center justify-between">
-              <span className="text-sm text-zinc-300">Total da comanda</span>
-              <span className="text-2xl font-bold">{formatCurrency(comandaTotal)}</span>
-            </div>
+      <Modal open={paymentOpen} onClose={() => setPaymentOpen(false)} title="Fechar conta e receber" size="xl">
+        {detailComanda && (() => {
+          const n = Math.max(1, Math.min(50, parseInt(splitPeople, 10) || 1));
+          const shares = splitShares(n);
+          const perPerson = shares[0] === shares[n - 1]
+            ? formatCurrency(shares[0])
+            : `${formatCurrency(shares[n - 1])} a ${formatCurrency(shares[0])}`;
+          const overpaid = Number(paidTotal.toFixed(2)) - Number(comandaTotal.toFixed(2));
+          const progress = comandaTotal > 0 ? Math.min(100, (paidTotal / comandaTotal) * 100) : 0;
+          const setAllMethods = (m: PaymentMethod) => setPayments((prev) => prev.map((p) => ({ ...p, method: m })));
+          return (
+          <div className="flex flex-col gap-5">
+            <div className="grid md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] gap-5">
+              {/* ---------- Coluna esquerda: resumo ---------- */}
+              <div className="space-y-4">
+                <div className="rounded-2xl bg-gradient-to-br from-orange-500 to-orange-700 text-white p-5 shadow-lg shadow-orange-900/20">
+                  <p className="text-xs uppercase tracking-wider text-orange-100/80">Total da comanda</p>
+                  <p className="text-4xl font-bold mt-1">{formatCurrency(comandaTotal)}</p>
+                  <p className="text-xs text-orange-100/80 mt-1">{items.length} {items.length === 1 ? 'item' : 'itens'}</p>
+                </div>
 
-            <div className="space-y-3">
-              {payments.map((p, i) => (
-                <div key={i} className="flex gap-2 items-end">
-                  <div className="flex-1">
-                    <select
-                      value={p.method}
-                      onChange={(e) => updatePayment(i, { method: e.target.value as PaymentMethod })}
-                      className="w-full rounded-lg border border-zinc-300 dark:border-zinc-600 bg-white dark:bg-zinc-800 px-3 py-2.5 text-sm text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-orange-500"
-                    >
-                      {PAYMENT_METHODS.map((m) => <option key={m} value={m}>{PAYMENT_METHOD_LABELS[m]}</option>)}
-                    </select>
+                <section className="rounded-2xl border border-zinc-200 dark:border-zinc-700 p-4 space-y-4">
+                  <div className="flex items-center gap-2 text-sm font-semibold text-zinc-800 dark:text-zinc-200">
+                    <Users size={16} className="text-orange-500" /> Dividir a conta
                   </div>
-                  <input
-                    type="number" min="0" step="0.01"
-                    value={p.amount || ''}
-                    onChange={(e) => updatePayment(i, { amount: parseFloat(e.target.value) || 0 })}
-                    placeholder="0,00"
-                    className="w-32 rounded-lg border border-zinc-300 dark:border-zinc-600 bg-white dark:bg-zinc-800 px-3 py-2.5 text-sm text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-orange-500"
-                  />
+
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-center rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800">
+                      <button type="button" onClick={() => setSplitPeople(String(Math.max(1, n - 1)))}
+                        className="p-2.5 text-zinc-500 hover:text-orange-500 disabled:opacity-30" disabled={n <= 1} aria-label="Menos uma pessoa">
+                        <Minus size={16} />
+                      </button>
+                      <input
+                        type="number" min="1" max="50" step="1"
+                        value={splitPeople}
+                        onChange={(e) => setSplitPeople(e.target.value)}
+                        className="w-10 bg-transparent text-center text-base font-bold text-zinc-900 dark:text-white focus:outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
+                      />
+                      <button type="button" onClick={() => setSplitPeople(String(Math.min(50, n + 1)))}
+                        className="p-2.5 text-zinc-500 hover:text-orange-500 disabled:opacity-30" disabled={n >= 50} aria-label="Mais uma pessoa">
+                        <Plus size={16} />
+                      </button>
+                    </div>
+                    <div className="text-right leading-tight">
+                      <p className="text-xs text-zinc-500">cada pessoa paga</p>
+                      <p className="text-lg font-bold text-orange-600 dark:text-orange-400">{perPerson}</p>
+                    </div>
+                  </div>
+
+
+                  <Button variant="secondary" onClick={applySplit} className="w-full">
+                    <Split size={15} /> Dividir em {n}
+                  </Button>
+                </section>
+              </div>
+
+              {/* ---------- Coluna direita: pagamentos ---------- */}
+              <section className="flex flex-col min-h-0">
+                <div className="flex items-center justify-between mb-2">
+                  <p className="text-sm font-semibold text-zinc-800 dark:text-zinc-200">
+                    Pagamentos <span className="text-zinc-400 font-normal">({payments.length})</span>
+                  </p>
                   {payments.length > 1 && (
-                    <button onClick={() => setPayments((prev) => prev.filter((_, idx) => idx !== i))} className="p-2 text-red-500 hover:bg-red-50 dark:hover:bg-red-900/30 rounded-lg" title="Remover forma">
-                      <Trash2 size={16} />
-                    </button>
+                    <div className="flex items-center gap-1">
+                      <span className="text-xs text-zinc-400 mr-1">Todos em:</span>
+                      {PAYMENT_METHODS.map((m) => {
+                        const Icon = METHOD_UI[m].icon;
+                        return (
+                          <button key={m} type="button" onClick={() => setAllMethods(m)} title={PAYMENT_METHOD_LABELS[m]}
+                            className="p-1.5 rounded-md text-zinc-400 hover:text-orange-500 hover:bg-zinc-100 dark:hover:bg-zinc-800">
+                            <Icon size={15} />
+                          </button>
+                        );
+                      })}
+                    </div>
                   )}
                 </div>
-              ))}
+
+                <div className="space-y-1.5 overflow-y-auto max-h-[44vh] pr-1 thin-scroll">
+                  {payments.map((p, i) => (
+                    <div key={i} className="group flex items-center gap-2 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-800/30 p-1.5 pl-2.5">
+                      <span className="w-5 shrink-0 text-xs font-bold text-zinc-400 tabular-nums">{i + 1}</span>
+                      <div className="flex rounded-lg bg-zinc-200/70 dark:bg-zinc-900 p-0.5">
+                        {PAYMENT_METHODS.map((m) => {
+                          const Icon = METHOD_UI[m].icon;
+                          const active = p.method === m;
+                          return (
+                            <button key={m} type="button" onClick={() => updatePayment(i, { method: m })}
+                              title={PAYMENT_METHOD_LABELS[m]} aria-label={PAYMENT_METHOD_LABELS[m]} aria-pressed={active}
+                              className={`p-2 rounded-md transition-colors ${active ? 'bg-white dark:bg-zinc-700 text-orange-600 dark:text-orange-400 shadow-sm' : 'text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200'}`}>
+                              <Icon size={16} />
+                            </button>
+                          );
+                        })}
+                      </div>
+                      <span className="flex-1 min-w-0 truncate text-xs text-zinc-500">{METHOD_UI[p.method].short}</span>
+                      <AmountInput value={Number(p.amount) || 0} onChange={(v) => updatePayment(i, { amount: v })} />
+                      <button
+                        onClick={() => setPayments((prev) => prev.filter((_, idx) => idx !== i))}
+                        disabled={payments.length === 1}
+                        className="p-1.5 text-zinc-400 hover:text-red-500 rounded-lg disabled:invisible"
+                        title="Remover pagamento"
+                      >
+                        <X size={16} />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setPayments((prev) => [...prev, { method: 'pix', amount: Number(remaining.toFixed(2)) }])}
+                  className="mt-2 w-full rounded-xl border border-dashed border-zinc-300 dark:border-zinc-700 py-2.5 text-sm font-medium text-zinc-500 hover:text-orange-600 hover:border-orange-400 transition-colors flex items-center justify-center gap-2"
+                >
+                  <Plus size={15} /> Adicionar pagamento
+                </button>
+              </section>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2 text-sm">
-              <Button variant="secondary" size="sm" onClick={() => setPayments((prev) => [...prev, { method: 'pix', amount: Number(remaining.toFixed(2)) }])}>
-                <Split size={15} /> Pagamento dividido
-              </Button>
-              <span className={remaining > 0 ? 'text-amber-600 font-medium' : 'text-emerald-600 font-medium'}>
-                {remaining > 0 ? `Falta: ${formatCurrency(remaining)}` : 'Valor completo coberto'}
-              </span>
-            </div>
-
-            <div className="flex justify-end gap-2 pt-1">
-              <Button variant="secondary" onClick={() => setPaymentOpen(false)}>Voltar</Button>
-              <Button variant="success" onClick={handleConfirmPayment} disabled={closing || remaining > 0}>
-                {closing && <Loader2 size={16} className="animate-spin" />}
-                Confirmar pagamento
-              </Button>
+            {/* ---------- Rodapé ---------- */}
+            <div className="border-t border-zinc-200 dark:border-zinc-800 -mx-5 px-5 pt-4 space-y-3">
+              <div>
+                <div className="flex items-center justify-between text-sm mb-1.5">
+                  <span className="text-zinc-500">
+                    Recebido <span className="font-semibold text-zinc-900 dark:text-white">{formatCurrency(paidTotal)}</span> de {formatCurrency(comandaTotal)}
+                  </span>
+                  <span className={`font-semibold ${remaining > 0 ? 'text-amber-600' : overpaid > 0 ? 'text-sky-600' : 'text-emerald-600'}`}>
+                    {remaining > 0 ? `Falta ${formatCurrency(remaining)}` : overpaid > 0 ? `Troco ${formatCurrency(overpaid)}` : 'Conta fechada ✓'}
+                  </span>
+                </div>
+                <div className="h-2 rounded-full bg-zinc-200 dark:bg-zinc-800 overflow-hidden">
+                  <div className={`h-full transition-all ${remaining > 0 ? 'bg-amber-500' : 'bg-emerald-500'}`} style={{ width: `${progress}%` }} />
+                </div>
+              </div>
+              <div className="flex justify-end gap-2">
+                <Button variant="secondary" onClick={() => setPaymentOpen(false)}>Voltar</Button>
+                <Button variant="success" onClick={handleConfirmPayment} disabled={closing || remaining > 0}>
+                  {closing ? <Loader2 size={16} className="animate-spin" /> : <CheckCircle2 size={16} />}
+                  Confirmar pagamento
+                </Button>
+              </div>
             </div>
           </div>
-        )}
+          );
+        })()}
       </Modal>
     </div>
   );

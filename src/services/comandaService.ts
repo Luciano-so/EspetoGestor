@@ -80,6 +80,11 @@ export async function addComandaItem(comandaId: string, product: Product, quanti
   if (error) throw new Error('Erro ao adicionar item: ' + error.message);
 }
 
+export async function updateComandaItemNotes(itemId: string, notes: string): Promise<void> {
+  const { error } = await supabase.from('comanda_items').update({ notes: notes.trim() || null }).eq('id', itemId);
+  if (error) throw new Error('Erro ao salvar observação do item: ' + error.message);
+}
+
 export async function deleteComandaItem(itemId: string): Promise<void> {
   const { error } = await supabase.from('comanda_items').delete().eq('id', itemId);
   if (error) throw new Error('Erro ao remover item: ' + error.message);
@@ -140,4 +145,18 @@ export async function listComandaHistory(limit = 100): Promise<ClosedComanda[]> 
     .limit(limit);
   if (error) throw new Error('Erro ao carregar histórico: ' + error.message);
   return (data ?? []) as ClosedComanda[];
+}
+
+export async function addTable(seats = 4): Promise<number> {
+  const { data: last, error: lError } = await supabase
+    .from('dining_tables')
+    .select('number')
+    .order('number', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (lError) throw new Error('Erro ao consultar mesas: ' + lError.message);
+  const number = (last?.number ?? 0) + 1;
+  const { error } = await supabase.from('dining_tables').insert({ number, seats });
+  if (error) throw new Error('Erro ao adicionar mesa: ' + error.message);
+  return number;
 }
