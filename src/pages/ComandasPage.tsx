@@ -10,6 +10,7 @@ import { CustomerPicker, formatPhone } from '../components/customers/CustomerPic
 import { printPreBill, printProductionTicket, printReceipt, printTableQrCodes, getAutoPrintTicket, setAutoPrintTicket } from '../lib/print';
 import { DEFAULT_LOYALTY } from '../services/customerService';
 import type { Customer, LoyaltyConfig, OrderType } from '../lib/types';
+import { CancelItemModal, type CancelTarget } from '../components/production/CancelItemModal';
 import { Button } from '../components/ui/Button';
 import { Input, Textarea } from '../components/ui/Input';
 import { Modal } from '../components/ui/Modal';
@@ -29,6 +30,7 @@ const PREP_STATUS_CHIP: Record<PrepStatus, string> = {
   waiting_grill: 'bg-violet-100 text-violet-700 dark:bg-violet-500/15 dark:text-violet-400',
   ready: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400',
   delivered: 'bg-zinc-200 text-zinc-600 dark:bg-zinc-700 dark:text-zinc-300',
+  cancelled: 'bg-red-100 text-red-700 line-through dark:bg-red-500/15 dark:text-red-400',
 }
 import {
   addTable, listBoard, openComanda, addComandaItem, deleteComandaItem, sendComandaOrder, updateComandaItemNotes, updateComandaNotes,
@@ -97,6 +99,7 @@ export function ComandasPage() {
   const [orderTab, setOrderTab] = useState<'new' | 'sent' | 'bill'>('new');
   // Remoções de itens já enviados ficam pendentes até a confirmação no final
   const [pendingRemovals, setPendingRemovals] = useState<Set<string>>(new Set());
+  const [itemCancel, setItemCancel] = useState<CancelTarget | null>(null);
   const [reviewRemovals, setReviewRemovals] = useState(false);
   const [removing, setRemoving] = useState(false);
   const [productCategory, setProductCategory] = useState('all');
@@ -424,12 +427,17 @@ export function ComandasPage() {
 
   async function handleRemoveItem(itemId: string) {
     const item = items.find((i) => i.id === itemId);
-    // Já enviado: só marca; a remoção acontece ao confirmar no final
+    // Já enviado: cancelamento com quantidade e motivo (fica no histórico; produção e entrega são avisadas)
     if (item && item.prep_status !== 'draft') {
-      setPendingRemovals((prev) => {
-        const next = new Set(prev);
-        if (next.has(itemId)) next.delete(itemId); else next.add(itemId);
-        return next;
+      if (pendingRemovals.has(itemId)) {
+        setPendingRemovals((prev) => { const n = new Set(prev); n.delete(itemId); return n; });
+        return;
+      }
+      setItemCancel({
+        id: item.id,
+        label: detailComanda ? comandaLabel(detailComanda) : '',
+        productName: item.product_name,
+        max: +(Number(item.quantity) - Number(item.delivered_quantity ?? 0)).toFixed(3),
       });
       return;
     }
@@ -920,6 +928,9 @@ export function ComandasPage() {
         </div>
       </Modal>
 
+      <CancelItemModal target={itemCancel} sector={null} onClose={() => setItemCancel(null)}
+        onDone={(msg) => { setItemCancel(null); setToast({ type: "success", message: msg }); void load(); }} />
+
       {/* Comanda detail modal */}
       <Modal open={!!detailComanda} onClose={closeDetail} title={detailComanda ? comandaLabel(detailComanda) : ''} wide>
         {detailComanda && (() => {
@@ -928,17 +939,19 @@ export function ComandasPage() {
           const renderItem = (i: (typeof items)[number]) => {
             const started = ['in_production', 'waiting_kitchen', 'waiting_grill', 'ready'].includes(i.prep_status ?? '');
             const productLocked = started && products.find((p) => p.id === i.product_id)?.lock_after_production === true;
-            const locked = i.prep_status === 'delivered' || productLocked;
+            const cancelled = i.prep_status === 'cancelled';
+            const locked = i.prep_status === 'delivered' || cancelled || productLocked;
+            const deliveredQty = Number(i.delivered_quantity ?? 0);
             const marked = pendingRemovals.has(i.id);
             return (
                     <div key={i.id} className={`group px-4 py-2.5 ${marked ? 'bg-red-50 dark:bg-red-500/10' : ''}`}>
                       <div className="flex items-start gap-2.5">
                         <span className="mt-0.5 shrink-0 min-w-[2rem] rounded-md bg-zinc-100 dark:bg-zinc-800 px-1.5 py-0.5 text-center text-xs font-bold text-zinc-700 dark:text-zinc-300 tabular-nums">
-                          {i.quantity}×
+                          {cancelled ? i.cancelled_quantity : i.quantity}×
                         </span>
                         <div className="flex-1 min-w-0">
                           <div className="flex items-start gap-2">
-                            <p className={`flex-1 min-w-0 text-sm font-medium leading-snug ${marked ? 'line-through text-zinc-400' : 'text-zinc-900 dark:text-white'}`}>{i.product_name}</p>
+                            <p className={`flex-1 min-w-0 text-sm font-medium leading-snug ${marked || cancelled ? 'line-through text-zinc-400' : 'text-zinc-900 dark:text-white'}`}>{i.product_name}</p>
                             <span className={`shrink-0 whitespace-nowrap text-sm font-semibold tabular-nums ${marked ? 'line-through text-zinc-400' : 'text-zinc-900 dark:text-white'}`}>{formatCurrency(i.total)}</span>
                           </div>
                           <div className="mt-1 flex flex-wrap items-center gap-1.5">
@@ -958,6 +971,12 @@ export function ComandasPage() {
                             {i.option_label && (
                               <span className="whitespace-nowrap rounded-md bg-orange-500/15 px-1.5 py-0.5 text-[11px] font-semibold text-orange-600 dark:text-orange-400">{i.option_label}</span>
                             )}
+                            {!cancelled && Number(i.cancelled_quantity ?? 0) > 0 && (
+                              <span className="whitespace-nowrap rounded-full bg-red-100 text-red-700 dark:bg-red-500/15 dark:text-red-400 px-2 py-0.5 text-[11px] font-semibold">{i.cancelled_quantity} cancelado(s)</span>
+                            )}
+                            {i.prep_status === 'ready' && deliveredQty > 0 && (
+                              <span className="whitespace-nowrap rounded-full bg-zinc-200 text-zinc-700 dark:bg-zinc-700 dark:text-zinc-200 px-2 py-0.5 text-[11px] font-semibold">{deliveredQty} de {i.quantity} entregue(s)</span>
+                            )}
                             {i.prep_status && i.prep_status !== 'none' && i.prep_status !== 'draft' && (
                               <span className={`whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold ${PREP_STATUS_CHIP[i.prep_status]}`}
                                 title={i.prep_sector ? `Setor: ${PREP_SECTOR_LABELS[i.prep_sector]}` : undefined}>
@@ -972,7 +991,7 @@ export function ComandasPage() {
                             )}
                             <span className="whitespace-nowrap text-[11px] text-zinc-500">{formatCurrency(i.unit_price)} un.</span>
                             <span className="ml-auto flex items-center">
-                              {isAdmin && i.prep_status !== 'draft' && !i.loyalty_reward && !marked && (
+                              {isAdmin && i.prep_status !== 'draft' && !cancelled && !i.loyalty_reward && !marked && (
                                 <button onClick={() => { setCourtesyItem({ id: i.id, name: i.product_name, on: !i.is_courtesy }); setCourtesyReason(''); }}
                                   className={`p-1 rounded-md hover:bg-fuchsia-50 dark:hover:bg-fuchsia-500/10 ${i.is_courtesy ? 'text-fuchsia-500' : 'text-zinc-400 hover:text-fuchsia-500'}`}
                                   title={i.is_courtesy ? 'Retirar cortesia' : 'Dar cortesia'}>
@@ -980,7 +999,7 @@ export function ComandasPage() {
                                 </button>
                               )}
                               {locked ? (
-                                <span className="p-1 text-zinc-300 dark:text-zinc-600" title={productLocked ? 'Já entrou em produção: este produto não pode ser cancelado' : 'Item entregue: não pode ser alterado nem removido'}>
+                                <span className="p-1 text-zinc-300 dark:text-zinc-600" title={cancelled ? 'Item cancelado' : productLocked ? 'Já entrou em produção: este produto não pode ser cancelado' : 'Item entregue: não pode ser alterado nem removido'}>
                                   <Lock size={14} />
                                 </span>
                               ) : marked ? (
@@ -999,7 +1018,7 @@ export function ComandasPage() {
                                   {isOpen && (
                                     <button onClick={() => handleRemoveItem(i.id)}
                                       className="p-1 rounded-md text-zinc-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/30"
-                                      title="Remover item">
+                                      title={i.prep_status === 'draft' ? 'Remover item' : 'Cancelar item (todo ou parte)'}>
                                       <Trash2 size={14} />
                                     </button>
                                   )}
@@ -1070,9 +1089,10 @@ export function ComandasPage() {
                 {sentOrders.map((o) => {
                   const list = items.filter((i) => i.order_id === o.id);
                   if (list.length === 0) return null;
-                  const delivered = list.filter((i) => i.prep_status === 'delivered' || i.prep_status === 'none').length;
-                  const ready = list.filter((i) => i.prep_status === 'ready').length;
-                  const doing = list.length - delivered - ready;
+                  const active = list.filter((i) => i.prep_status !== 'cancelled');
+                  const delivered = active.filter((i) => i.prep_status === 'delivered' || i.prep_status === 'none').length;
+                  const ready = active.filter((i) => i.prep_status === 'ready').length;
+                  const doing = active.length - delivered - ready;
                   return (
                     <div key={o.id} className="rounded-xl border border-zinc-200 dark:border-zinc-700 overflow-hidden">
                       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2 bg-zinc-50 dark:bg-zinc-800/60">

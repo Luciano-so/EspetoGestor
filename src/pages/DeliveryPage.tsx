@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Truck, Loader2, HandPlatter, StickyNote, Clock, History } from 'lucide-react';
+import { Truck, Loader2, HandPlatter, StickyNote, Clock, History, XCircle, Minus, Plus } from 'lucide-react';
+import { CancelItemModal, type CancelTarget } from '../components/production/CancelItemModal';
 import { formatTime } from '../lib/format';
 import { Toast, type ToastState } from '../components/ui/Toast';
 import {
@@ -17,6 +18,10 @@ export function DeliveryPage() {
   const [busy, setBusy] = useState<Set<string>>(new Set());
   const [toast, setToast] = useState<ToastState | null>(null);
   const now = useNow();
+  const [cancelTarget, setCancelTarget] = useState<CancelTarget | null>(null);
+  // Quantidade escolhida para entrega parcial (por item)
+  const [pick, setPick] = useState<Record<string, number>>({});
+  const remainingOf = (i: ProductionItem) => +(Number(i.quantity) - Number(i.delivered_quantity ?? 0)).toFixed(3);
 
   const load = useCallback(async () => {
     try {
@@ -37,11 +42,15 @@ export function DeliveryPage() {
 
   async function deliver(item: ProductionItem) {
     if (busy.has(item.id)) return;
+    const rem = remainingOf(item);
+    const qty = Math.min(rem, pick[item.id] ?? rem);
     setBusy((b) => new Set(b).add(item.id));
     const previous = queue;
-    setQueue((list) => list.filter((i) => i.id !== item.id));
+    if (qty >= rem) setQueue((list) => list.filter((i) => i.id !== item.id));
     try {
-      await deliverItem(item.id);
+      await deliverItem(item.id, qty);
+      setPick((p) => { const n = { ...p }; delete n[item.id]; return n; });
+      if (qty < rem) setToast({ type: 'success', message: `Entregue ${qty} de ${rem}: ${item.product_name}` });
       void load();
     } catch (err) {
       setQueue(previous);
@@ -96,15 +105,19 @@ export function DeliveryPage() {
                   </div>
                   <div className={`text-right ${tone.text}`}>
                     <p className="flex items-center justify-end gap-1 text-lg font-bold tabular-nums"><Clock size={16} /> {waitLabel(waiting)}</p>
-                    <p className="text-[11px] text-zinc-400">pronto {formatTime(item.ready_at)}</p>
+                    <p className="text-[11px] text-zinc-400">lançado {formatTime(item.sent_at ?? item.created_at)} · liberado {formatTime(item.ready_at)}</p>
+                    {tone.late && <p className="text-[11px] font-bold">Atrasado</p>}
                   </div>
                 </div>
                 <div className="mt-2.5 flex items-start gap-2.5">
                   <span className="shrink-0 rounded-lg bg-orange-500/15 px-2 py-0.5 text-2xl font-extrabold tabular-nums text-orange-600 dark:text-orange-400">
-                    {fmtQty(item.quantity)}×
+                    {fmtQty(remainingOf(item))}×
                   </span>
                   <div className="min-w-0">
                     <p className="text-lg font-semibold leading-snug text-zinc-900 dark:text-white break-words">{baseName(item.product_name, item.variant_label)}</p>
+                    {Number(item.delivered_quantity ?? 0) > 0 && (
+                      <p className="text-xs text-zinc-500">{fmtQty(item.delivered_quantity ?? 0)} de {fmtQty(item.quantity)} já entregue(s)</p>
+                    )}
                     <div className="mt-1 flex flex-wrap gap-1.5">
                       {item.variant_label && <span className="rounded-md bg-orange-600 px-2 py-0.5 text-sm font-bold text-white">{item.variant_label}</span>}
                       {item.option_label && <span className="rounded-md bg-zinc-100 dark:bg-zinc-800 px-2 py-0.5 text-sm font-semibold text-zinc-700 dark:text-zinc-200">{item.option_label}</span>}
@@ -116,15 +129,40 @@ export function DeliveryPage() {
                     <StickyNote size={14} className="mt-0.5 shrink-0" /> {item.notes}
                   </p>
                 )}
-                <button type="button" disabled={busy.has(item.id)} onClick={() => deliver(item)}
-                  className="mt-3 flex w-full items-center justify-center gap-2 rounded-lg bg-orange-600 hover:bg-orange-700 py-3 text-base font-bold text-white disabled:opacity-50">
-                  {busy.has(item.id) ? <Loader2 size={18} className="animate-spin" /> : <HandPlatter size={18} />} Entregue
-                </button>
+                {(() => {
+                  const rem = remainingOf(item);
+                  const q = Math.min(rem, pick[item.id] ?? rem);
+                  const integer = Number.isInteger(rem);
+                  return (
+                    <div className="mt-3 flex items-stretch gap-2">
+                      {integer && rem > 1 && (
+                        <div className="flex items-center rounded-lg border border-zinc-300 dark:border-zinc-700">
+                          <button type="button" aria-label="Menos" disabled={q <= 1} onClick={() => setPick((p) => ({ ...p, [item.id]: q - 1 }))} className="px-2 text-zinc-600 dark:text-zinc-300 disabled:opacity-30"><Minus size={16} /></button>
+                          <span className="w-6 text-center font-bold tabular-nums text-zinc-900 dark:text-white">{q}</span>
+                          <button type="button" aria-label="Mais" disabled={q >= rem} onClick={() => setPick((p) => ({ ...p, [item.id]: q + 1 }))} className="px-2 text-zinc-600 dark:text-zinc-300 disabled:opacity-30"><Plus size={16} /></button>
+                        </div>
+                      )}
+                      <button type="button" disabled={busy.has(item.id)} onClick={() => deliver(item)}
+                        className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-orange-600 hover:bg-orange-700 py-3 text-base font-bold text-white disabled:opacity-50">
+                        {busy.has(item.id) ? <Loader2 size={18} className="animate-spin" /> : <HandPlatter size={18} />}
+                        {q < rem ? `Entregar ${q} de ${fmtQty(rem)}` : 'Marcar como entregue'}
+                      </button>
+                      <button type="button" title="Cancelar item (todo ou parte)" disabled={busy.has(item.id)}
+                        onClick={() => setCancelTarget({ id: item.id, label: item.comandas?.label ?? `Mesa ${item.comandas?.dining_tables?.number ?? '?'}`, productName: item.product_name, max: rem })}
+                        className="rounded-lg border border-red-200 dark:border-red-500/40 px-3 text-red-500 hover:bg-red-50 dark:hover:bg-red-500/10 disabled:opacity-40">
+                        <XCircle size={18} />
+                      </button>
+                    </div>
+                  );
+                })()}
               </article>
             );
           })}
         </div>
       )}
+
+      <CancelItemModal target={cancelTarget} sector="delivery" onClose={() => setCancelTarget(null)}
+        onDone={(msg) => { setCancelTarget(null); setToast({ type: 'success', message: msg }); void load(); }} />
     </div>
   );
 }

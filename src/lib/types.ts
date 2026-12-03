@@ -35,6 +35,8 @@ export interface Product {
   sellable?: boolean;
   show_on_menu?: boolean;
   lock_after_production?: boolean;
+  prep_minutes_grill?: number | null;
+  prep_minutes_kitchen?: number | null;
   deleted_at: string | null;
   created_at: string;
   updated_at: string;
@@ -136,6 +138,8 @@ export interface ComandaItem {
   prep_status?: PrepStatus;
   prep_flow?: PrepFlow;
   delivered_by_name?: string | null;
+  cancelled_quantity?: number;
+  delivered_quantity?: number;
   is_courtesy?: boolean;
   courtesy_reason?: string | null;
   origin?: string;
@@ -157,6 +161,8 @@ export interface ProductVariant {
   price: number;
   prep_flow?: PrepFlow | null;
   description?: string | null;
+  prep_minutes_grill?: number | null;
+  prep_minutes_kitchen?: number | null;
   sort_order: number;
 }
 
@@ -269,7 +275,7 @@ export interface ComandaEvent {
 export type PrepSector = 'kitchen' | 'buffet' | 'other';
 export type PrepFlow = 'none' | 'kitchen' | 'grill' | 'grill_kitchen';
 export type PrepStatus =
-  | 'draft' | 'none' | 'waiting_production' | 'in_production' | 'waiting_kitchen' | 'waiting_grill' | 'ready' | 'delivered';
+  | 'draft' | 'none' | 'waiting_production' | 'in_production' | 'waiting_kitchen' | 'waiting_grill' | 'ready' | 'delivered' | 'cancelled';
 export type StageSector = 'grill' | 'kitchen';
 export type StageStatus = 'pending' | 'in_progress' | 'done';
 
@@ -295,6 +301,7 @@ export const PREP_STATUS_LABELS: Record<PrepStatus, string> = {
   waiting_grill: 'Aguardando churrasqueira',
   ready: 'Aguardando entrega',
   delivered: 'Entregue',
+  cancelled: 'Cancelado',
 };
 
 export const STAGE_SECTOR_LABELS: Record<StageSector, string> = {
@@ -318,6 +325,7 @@ export interface ItemStage {
   started_by_name: string | null;
   finished_at: string | null;
   finished_by_name: string | null;
+  estimated_minutes?: number | null;
   cancelled_at?: string | null;
   cancel_reason?: string | null;
   cancel_ack_at?: string | null;

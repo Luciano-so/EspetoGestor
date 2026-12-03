@@ -27,7 +27,9 @@ interface FormState {
   show_on_menu: boolean;
   lock_after_production: boolean;
   options: string[];
-  variants: { name: string; price: string; prep_flow: PrepFlow | ''; description: string }[];
+  variants: { name: string; price: string; prep_flow: PrepFlow | ''; description: string; min_grill: string; min_kitchen: string }[];
+  min_grill: string;
+  min_kitchen: string;
   description: string;
   prep_sector: PrepSector | '';
   prep_flow: PrepFlow;
@@ -41,7 +43,7 @@ const OPTION_PRESETS: { name: string; options: string[] }[] = [
 
 const emptyForm: FormState = {
   name: '', category_id: '', unit: 'un', sale_price: '', cost_price: '',
-  current_stock: '0', min_stock: '0', track_stock: true, active: true, sellable: true, show_on_menu: true, lock_after_production: false, options: [], variants: [], prep_sector: '', prep_flow: 'none', description: '',
+  current_stock: '0', min_stock: '0', track_stock: true, active: true, sellable: true, show_on_menu: true, lock_after_production: false, options: [], variants: [], prep_sector: '', prep_flow: 'none', description: '', min_grill: '', min_kitchen: '',
 };
 
 const VARIANT_PRESET = ['Avulso', 'Simples', 'Completo'];
@@ -123,7 +125,9 @@ export function ProductsPage() {
       show_on_menu: p.show_on_menu ?? true,
       lock_after_production: p.lock_after_production ?? false,
       options: (p.product_options ?? []).map((o) => o.label),
-      variants: (p.product_variants ?? []).map((v) => ({ name: v.name, price: String(v.price), prep_flow: v.prep_flow ?? '', description: v.description ?? '' })),
+      variants: (p.product_variants ?? []).map((v) => ({ name: v.name, price: String(v.price), prep_flow: v.prep_flow ?? '', description: v.description ?? '', min_grill: v.prep_minutes_grill ? String(v.prep_minutes_grill) : '', min_kitchen: v.prep_minutes_kitchen ? String(v.prep_minutes_kitchen) : '' })),
+      min_grill: p.prep_minutes_grill ? String(p.prep_minutes_grill) : '',
+      min_kitchen: p.prep_minutes_kitchen ? String(p.prep_minutes_kitchen) : '',
       description: p.description ?? '',
       prep_sector: p.prep_sector ?? '',
       prep_flow: p.prep_flow ?? 'none',
@@ -151,8 +155,9 @@ export function ProductsPage() {
     const name = form.name.trim();
     if (!name) return setError('Informe o nome do produto');
     if (!form.prep_sector) return setError('Informe o setor de direcionamento');
+    const mins = (t: string) => { const n = parseInt(t, 10); return Number.isFinite(n) && n > 0 ? Math.min(240, n) : null; };
     const variants = form.variants
-      .map((v) => ({ name: v.name.trim(), price: parseMoney(v.price), prep_flow: v.prep_flow || null, description: v.description.trim() || null }))
+      .map((v) => ({ name: v.name.trim(), price: parseMoney(v.price), prep_flow: v.prep_flow || null, description: v.description.trim() || null, prep_minutes_grill: mins(v.min_grill), prep_minutes_kitchen: mins(v.min_kitchen) }))
       .filter((v) => v.name || !isNaN(v.price));
     for (const v of variants) {
       if (!v.name) return setError('Informe o nome de todas as variações');
@@ -184,6 +189,8 @@ export function ProductsPage() {
       prep_sector: form.prep_sector,
       prep_flow: form.prep_flow,
       description: form.description.trim() || null,
+      prep_minutes_grill: ['grill', 'grill_kitchen'].includes(form.prep_flow) ? mins(form.min_grill) : null,
+      prep_minutes_kitchen: ['kitchen', 'grill_kitchen'].includes(form.prep_flow) ? mins(form.min_kitchen) : null,
     };
 
     setSaving(true);
@@ -205,8 +212,8 @@ export function ProductsPage() {
       }
       const before = (editing?.product_options ?? []).map((o) => o.label).join('|');
       if (pending.join('|') !== before) await setProductOptions(productId, pending);
-      const beforeVariants = (editing?.product_variants ?? []).map((v) => `${v.name}:${Number(v.price)}:${v.prep_flow ?? ''}:${v.description ?? ''}`).join('|');
-      if (variants.map((v) => `${v.name}:${v.price}:${v.prep_flow ?? ''}:${v.description ?? ''}`).join('|') !== beforeVariants) {
+      const beforeVariants = (editing?.product_variants ?? []).map((v) => `${v.name}:${Number(v.price)}:${v.prep_flow ?? ''}:${v.description ?? ''}:${v.prep_minutes_grill ?? ''}:${v.prep_minutes_kitchen ?? ''}`).join('|');
+      if (variants.map((v) => `${v.name}:${v.price}:${v.prep_flow ?? ''}:${v.description ?? ''}:${v.prep_minutes_grill ?? ''}:${v.prep_minutes_kitchen ?? ''}`).join('|') !== beforeVariants) {
         await setProductVariants(productId, variants);
       }
       setModalOpen(false);
@@ -437,6 +444,19 @@ export function ProductsPage() {
                   <option key={k} value={k}>{PREP_FLOW_LABELS[k]}</option>
                 ))}
               </Select>
+              {form.prep_flow !== 'none' && (
+                <div className="grid grid-cols-2 gap-3">
+                  {['grill', 'grill_kitchen'].includes(form.prep_flow) && (
+                    <Input label="Tempo churrasqueira (min)" type="number" min="1" max="240" inputMode="numeric" value={form.min_grill}
+                      onChange={(e) => setForm({ ...form, min_grill: e.target.value })} placeholder="ex.: 8" />
+                  )}
+                  {['kitchen', 'grill_kitchen'].includes(form.prep_flow) && (
+                    <Input label="Tempo cozinha (min)" type="number" min="1" max="240" inputMode="numeric" value={form.min_kitchen}
+                      onChange={(e) => setForm({ ...form, min_kitchen: e.target.value })} placeholder="ex.: 5" />
+                  )}
+                  <p className="col-span-2 -mt-1 text-xs text-zinc-500">Tempo estimado de cada etapa, contado a partir de "Iniciar". As variações podem ter tempos próprios.</p>
+                </div>
+              )}
               <label className={`flex items-start gap-2 text-sm text-zinc-700 dark:text-zinc-300 ${form.prep_flow === 'none' ? 'opacity-50' : ''}`}>
                 <input type="checkbox" checked={form.prep_flow !== 'none' && form.lock_after_production} disabled={form.prep_flow === 'none'}
                   onChange={(e) => setForm({ ...form, lock_after_production: e.target.checked })} className="mt-0.5 accent-orange-600" />
@@ -512,6 +532,12 @@ export function ProductsPage() {
                     <option key={k} value={k}>{PREP_FLOW_LABELS[k]}</option>
                   ))}
                 </select>
+                <input type="number" min="1" max="240" inputMode="numeric" value={v.min_grill} title="Tempo churrasqueira desta variação (min) — vazio = igual ao produto" placeholder="Ch. min"
+                  onChange={(e) => setForm((f) => ({ ...f, variants: f.variants.map((x, i) => (i === idx ? { ...x, min_grill: e.target.value } : x)) }))}
+                  className="w-16 rounded-lg border border-zinc-300 dark:border-zinc-600 bg-white dark:bg-zinc-800 px-2 py-1.5 text-xs text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-orange-500" />
+                <input type="number" min="1" max="240" inputMode="numeric" value={v.min_kitchen} title="Tempo cozinha desta variação (min) — vazio = igual ao produto" placeholder="Coz. min"
+                  onChange={(e) => setForm((f) => ({ ...f, variants: f.variants.map((x, i) => (i === idx ? { ...x, min_kitchen: e.target.value } : x)) }))}
+                  className="w-16 rounded-lg border border-zinc-300 dark:border-zinc-600 bg-white dark:bg-zinc-800 px-2 py-1.5 text-xs text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-orange-500" />
                 <button type="button" onClick={() => setForm((f) => ({ ...f, variants: f.variants.filter((_, i) => i !== idx) }))}
                   className="p-1.5 rounded-lg text-zinc-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-500/10" aria-label={`Remover variação ${v.name}`}>
                   <X size={16} />
@@ -528,12 +554,12 @@ export function ProductsPage() {
             ))}
             <div className="flex flex-wrap items-center gap-1.5">
               <Button type="button" variant="secondary" size="sm"
-                onClick={() => setForm((f) => ({ ...f, variants: [...f.variants, { name: '', price: '', prep_flow: '', description: '' }] }))}>
+                onClick={() => setForm((f) => ({ ...f, variants: [...f.variants, { name: '', price: '', prep_flow: '', description: '', min_grill: '', min_kitchen: '' }] }))}>
                 <Plus size={14} /> Variação
               </Button>
               {form.variants.length === 0 && (
                 <button type="button"
-                  onClick={() => setForm((f) => ({ ...f, variants: VARIANT_PRESET.map((name, i) => ({ name, price: i === 0 ? f.sale_price : '', prep_flow: name === 'Simples' ? 'grill_kitchen' : '', description: '' })) }))}
+                  onClick={() => setForm((f) => ({ ...f, variants: VARIANT_PRESET.map((name, i) => ({ name, price: i === 0 ? f.sale_price : '', prep_flow: name === 'Simples' ? 'grill_kitchen' : '', description: '', min_grill: '', min_kitchen: '' })) }))}
                   className="rounded-full border border-dashed border-zinc-300 dark:border-zinc-600 px-2 py-0.5 text-xs text-zinc-500 hover:border-orange-400 hover:text-orange-600">
                   + Avulso / Simples / Completo
                 </button>

@@ -58,3 +58,37 @@ export const STAGE_CHIP: Record<string, string> = {
   in_progress: 'bg-sky-100 text-sky-700 dark:bg-sky-500/15 dark:text-sky-400',
   done: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400',
 };
+
+/* ---------------------- Tempo de preparo da etapa ---------------------- */
+
+export type PrazoTone = 'none' | 'ok' | 'warn' | 'late';
+
+/**
+ * Contador da etapa: conta de started_at até finished_at (ou agora). Não conta o tempo
+ * aguardando em fila nem o tempo esperando a outra etapa.
+ * Até 70% do estimado: no prazo; 70–100%: perto do limite; acima: atrasado.
+ */
+export function stageTimer(stage: { started_at: string | null; finished_at: string | null; estimated_minutes?: number | null }, now: number) {
+  const est = stage.estimated_minutes ?? null;
+  if (!stage.started_at) return { started: false, elapsedSec: 0, est, remainingSec: est ? est * 60 : null, tone: 'none' as PrazoTone };
+  const end = stage.finished_at ? new Date(stage.finished_at).getTime() : now;
+  const elapsedSec = Math.max(0, Math.floor((end - new Date(stage.started_at).getTime()) / 1000));
+  if (!est) return { started: true, elapsedSec, est, remainingSec: null, tone: 'none' as PrazoTone };
+  const ratio = elapsedSec / (est * 60);
+  const tone: PrazoTone = ratio > 1 ? 'late' : ratio >= 0.7 ? 'warn' : 'ok';
+  return { started: true, elapsedSec, est, remainingSec: est * 60 - elapsedSec, tone };
+}
+
+export function clock(sec: number): string {
+  const s = Math.abs(sec);
+  const m = Math.floor(s / 60);
+  const txt = m >= 60 ? `${Math.floor(m / 60)}h${String(m % 60).padStart(2, '0')}` : `${m}:${String(s % 60).padStart(2, '0')}`;
+  return sec < 0 ? `+${txt}` : txt;
+}
+
+export const PRAZO_UI: Record<PrazoTone, { label: string; chip: string; card: string; bar: string }> = {
+  none: { label: '', chip: 'bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300', card: '', bar: 'bg-zinc-400' },
+  ok: { label: 'No prazo', chip: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400', card: '', bar: 'bg-emerald-500' },
+  warn: { label: 'Perto do limite', chip: 'bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-400', card: 'ring-2 ring-amber-400/60', bar: 'bg-amber-500' },
+  late: { label: 'Atrasado', chip: 'bg-red-600 text-white', card: 'ring-2 ring-red-500/70', bar: 'bg-red-500' },
+};

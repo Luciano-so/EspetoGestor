@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Flame, ChefHat, Loader2, Play, Check, Undo2, StickyNote, Clock, AlertTriangle, Truck, Ban } from 'lucide-react';
+import { Flame, ChefHat, Loader2, Play, Check, Undo2, StickyNote, Clock, AlertTriangle, Truck, Ban, Timer, XCircle } from 'lucide-react';
+import { CancelItemModal, type CancelTarget } from '../components/production/CancelItemModal';
 import { formatTime } from '../lib/format';
 import { Toast, type ToastState } from '../components/ui/Toast';
 import {
@@ -7,7 +8,7 @@ import {
 } from '../services/prepService';
 import { STAGE_SECTOR_LABELS, STAGE_STATUS_LABELS, type StageSector, type StageStatus } from '../lib/types';
 import {
-  useNow, minutesSince, waitLabel, waitTone, fmtQty, baseName, shortName, LiveBadge, STAGE_CHIP,
+  useNow, minutesSince, waitLabel, waitTone, fmtQty, baseName, shortName, LiveBadge, STAGE_CHIP, stageTimer, clock, PRAZO_UI,
 } from '../components/production/shared';
 
 const COLUMN_TITLES: Record<StageSector, Record<StageStatus, string>> = {
@@ -28,7 +29,8 @@ export function ProductionPanelPage({ sector }: { sector: StageSector }) {
   const [live, setLive] = useState(false);
   const [busy, setBusy] = useState<Set<string>>(new Set());
   const [toast, setToast] = useState<ToastState | null>(null);
-  const now = useNow();
+  const now = useNow(1000);
+  const [cancelTarget, setCancelTarget] = useState<CancelTarget | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -89,8 +91,15 @@ export function ProductionPanelPage({ sector }: { sector: StageSector }) {
   }, [stages]);
 
   const SectorIcon = sector === 'grill' ? Flame : ChefHat;
-  const lateCount = [...columns.pending, ...columns.in_progress]
-    .filter((s) => waitTone(minutesSince(s.comanda_items.created_at, now)).late).length;
+  // Atrasado: em preparo acima do tempo estimado; ou, sem estimativa/aguardando, pela espera desde o lançamento
+  const isLate = (s: StageOrder) => {
+    const t = stageTimer(s, now);
+    return t.tone === 'late' || (t.tone === 'none' && waitTone(minutesSince(s.comanda_items.created_at, now)).late);
+  };
+  const lateCount = [...columns.pending, ...columns.in_progress].filter(isLate).length;
+  // Média de preparo hoje (etapas finalizadas) — ajuda a calibrar o tempo estimado
+  const doneTimes = columns.done.map((s) => stageTimer(s, now)).filter((t) => t.started);
+  const avgMin = doneTimes.length ? Math.round(doneTimes.reduce((a, t) => a + t.elapsedSec, 0) / doneTimes.length / 60) : null;
 
   return (
     <div className="space-y-3">
@@ -101,6 +110,11 @@ export function ProductionPanelPage({ sector }: { sector: StageSector }) {
           <SectorIcon size={20} className="text-orange-500" /> {STAGE_SECTOR_LABELS[sector]}
         </h2>
         <LiveBadge live={live} />
+        {avgMin !== null && (
+          <span className="flex items-center gap-1 text-xs text-zinc-500" title="Média do tempo de preparo das etapas finalizadas que ainda aparecem no painel">
+            <Timer size={13} /> média {avgMin} min
+          </span>
+        )}
         {lateCount > 0 && (
           <span className="flex items-center gap-1.5 rounded-full bg-red-100 text-red-700 dark:bg-red-500/15 dark:text-red-400 px-3 py-1 text-xs font-bold">
             <AlertTriangle size={14} /> {lateCount} atrasado{lateCount > 1 ? 's' : ''}
@@ -117,11 +131,11 @@ export function ProductionPanelPage({ sector }: { sector: StageSector }) {
           {alerts.map((a) => (
             <div key={a.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-white dark:bg-zinc-900 border border-red-200 dark:border-red-500/30 px-3 py-2">
               <span className="rounded bg-red-600 px-1.5 py-0.5 text-[11px] font-bold uppercase text-white">
-                {a.kind === 'item_removed' ? 'Item removido' : 'Comanda cancelada'}
+                {a.kind === 'item_removed' ? 'Item cancelado' : a.kind === 'qty_reduced' ? 'Quantidade reduzida' : 'Comanda cancelada'}
               </span>
               <span className="font-extrabold text-zinc-900 dark:text-white">{a.comanda_label ?? `Mesa ${a.table_number ?? '?'}`}</span>
               <span className="text-sm font-semibold text-zinc-800 dark:text-zinc-200">
-                {fmtQty(a.quantity)}× {baseName(a.product_name, a.variant_label)}
+                {a.kind === 'qty_reduced' ? '−' : ''}{fmtQty(a.quantity)}× {baseName(a.product_name, a.variant_label)}
                 {a.variant_label && <span className="ml-1 text-orange-600 dark:text-orange-400">({a.variant_label})</span>}
                 {a.option_label && <span className="ml-1 text-zinc-500">· {a.option_label}</span>}
               </span>
@@ -160,7 +174,13 @@ export function ProductionPanelPage({ sector }: { sector: StageSector }) {
                   {list.length === 0 ? (
                     <p className="py-6 text-center text-xs text-zinc-400">Nenhum pedido</p>
                   ) : list.map((s) => (
-                    <StageCard key={s.id} stage={s} sector={sector} now={now} busy={busy.has(s.id)} onMove={move} />
+                    <StageCard key={s.id} stage={s} sector={sector} now={now} busy={busy.has(s.id)} onMove={move}
+                      onCancel={(st) => setCancelTarget({
+                        id: st.comanda_items.id,
+                        label: st.comanda_items.comandas?.label ?? `Mesa ${st.comanda_items.comandas?.dining_tables?.number ?? '?'}`,
+                        productName: st.comanda_items.product_name,
+                        max: Number(st.comanda_items.quantity) - Number(st.comanda_items.delivered_quantity ?? 0),
+                      })} />
                   ))}
                 </div>
               </section>
@@ -168,22 +188,32 @@ export function ProductionPanelPage({ sector }: { sector: StageSector }) {
           })}
         </div>
       )}
+
+      <CancelItemModal target={cancelTarget} sector={sector} onClose={() => setCancelTarget(null)}
+        onDone={(msg) => { setCancelTarget(null); setToast({ type: 'success', message: msg }); void load(); }} />
     </div>
   );
 }
 
 /** Card compacto (pensado para ~20 pedidos visíveis ao mesmo tempo). */
-function StageCard({ stage, sector, now, busy, onMove }: {
+function StageCard({ stage, sector, now, busy, onMove, onCancel }: {
   stage: StageOrder;
   sector: StageSector;
   now: number;
   busy: boolean;
   onMove: (s: StageOrder, status: StageStatus) => void;
+  onCancel: (s: StageOrder) => void;
 }) {
   const item = stage.comanda_items;
   const table = item.comandas?.label ?? `Mesa ${item.comandas?.dining_tables?.number ?? '?'}`;
   const waited = minutesSince(item.created_at, now);
-  const tone = stage.status === 'done' ? waitTone(0) : waitTone(waited);
+  const timer = stageTimer(stage, now);
+  const prazo = PRAZO_UI[timer.tone];
+  const waitT = stage.status === 'done' ? waitTone(0) : waitTone(waited);
+  // Com tempo estimado e em preparo, o destaque segue o prazo da etapa; senão, a espera desde o lançamento
+  const tone = timer.tone !== 'none' && stage.status !== 'done'
+    ? { text: waitT.text, card: prazo.card, late: timer.tone === 'late' }
+    : waitT;
   const other = item.comanda_item_stages.find((s) => s.sector !== sector);
   const variant = item.variant_label;
   // A descrição ("o que acompanha") só interessa à cozinha, que monta os complementos.
@@ -215,6 +245,27 @@ function StageCard({ stage, sector, now, busy, onMove }: {
         {item.option_label && <span className="rounded bg-zinc-100 dark:bg-zinc-800 px-1.5 text-[11px] font-semibold text-zinc-700 dark:text-zinc-200">{item.option_label}</span>}
       </div>
 
+      {(timer.started || timer.est) && (
+        <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] tabular-nums">
+          {timer.est ? <span className="text-zinc-500">est. {timer.est} min</span> : null}
+          {timer.started && (
+            <span className="flex items-center gap-0.5 font-semibold text-zinc-700 dark:text-zinc-200" title="Tempo de preparo desta etapa (desde Iniciar)">
+              <Timer size={11} /> {clock(timer.elapsedSec)}
+            </span>
+          )}
+          {timer.started && timer.remainingSec !== null && stage.status !== 'done' && (
+            <span className="text-zinc-500">{timer.remainingSec >= 0 ? `faltam ${clock(timer.remainingSec)}` : `passou ${clock(-timer.remainingSec)}`}</span>
+          )}
+          {timer.tone !== 'none' && (
+            <span className={`rounded-full px-1.5 py-px font-bold ${prazo.chip}`}>{prazo.label}</span>
+          )}
+          {timer.started && timer.est && stage.status !== 'done' && (
+            <span className="basis-full h-1 rounded-full bg-zinc-200 dark:bg-zinc-800 overflow-hidden">
+              <span className={`block h-full ${prazo.bar}`} style={{ width: `${Math.min(100, (timer.elapsedSec / (timer.est * 60)) * 100)}%` }} />
+            </span>
+          )}
+        </div>
+      )}
       {showDescription && (
         <p className="mt-0.5 text-xs font-medium text-violet-700 dark:text-violet-300">{item.item_description}</p>
       )}
@@ -239,6 +290,10 @@ function StageCard({ stage, sector, now, busy, onMove }: {
           </>
         ) : (
           <>
+            <button type="button" disabled={busy} onClick={() => onCancel(stage)} title="Cancelar item (todo ou parte)"
+              className="rounded-md border border-red-200 dark:border-red-500/40 p-1.5 text-red-500 hover:bg-red-50 dark:hover:bg-red-500/10 disabled:opacity-40">
+              <XCircle size={14} />
+            </button>
             {stage.status === 'in_progress' && (
               <button type="button" disabled={busy} onClick={() => onMove(stage, 'pending')} title="Voltar para Aguardando"
                 className="rounded-md border border-zinc-300 dark:border-zinc-700 p-1.5 text-zinc-500 hover:text-zinc-800 dark:hover:text-white disabled:opacity-40">

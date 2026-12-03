@@ -39,7 +39,7 @@ const notCancelled = <T extends { comandas?: ComandaRef | null }>(i: T) => i.com
 export interface ProductionAlert {
   id: string;
   sector: StageSector;
-  kind: 'comanda_cancelled' | 'item_removed';
+  kind: 'comanda_cancelled' | 'item_removed' | 'qty_reduced';
   table_number: number | null;
   comanda_label?: string | null;
   customer_name: string | null;
@@ -56,10 +56,10 @@ export interface ProductionAlert {
 export async function listStageBoard(sector: StageSector): Promise<{ stages: StageOrder[]; alerts: ProductionAlert[] }> {
   const [active, done, cancelled] = await Promise.all([
     supabase.from('comanda_item_stages').select(STAGE_SELECT)
-      .eq('sector', sector).in('status', ['pending', 'in_progress'])
+      .eq('sector', sector).in('status', ['pending', 'in_progress']).is('cancelled_at', null)
       .order('created_at', { ascending: true }).limit(300),
     supabase.from('comanda_item_stages').select(STAGE_SELECT)
-      .eq('sector', sector).eq('status', 'done').gte('finished_at', startOfToday())
+      .eq('sector', sector).eq('status', 'done').is('cancelled_at', null).gte('finished_at', startOfToday())
       .neq('comanda_items.prep_status', 'delivered')
       .order('finished_at', { ascending: false }).limit(100),
     // Itens cancelados/removidos que já estavam em preparo: aviso até alguém confirmar que viu
@@ -98,15 +98,23 @@ export async function listDeliveryQueue(): Promise<ProductionItem[]> {
 /** Itens de produção entregues hoje, mais recentes primeiro. */
 export async function listDeliveredToday(): Promise<ProductionItem[]> {
   const { data, error } = await supabase.from('comanda_items').select(ITEM_SELECT)
-    .eq('prep_status', 'delivered').neq('prep_flow', 'none')
+    .eq('prep_status', 'delivered')
     .gte('delivered_at', startOfToday())
     .order('delivered_at', { ascending: false }).limit(100);
   if (error) throw new Error('Erro ao carregar entregues: ' + error.message);
   return (data ?? []) as ProductionItem[];
 }
 
-export async function deliverItem(itemId: string): Promise<void> {
-  const { error } = await supabase.rpc('deliver_item', { p_item_id: itemId });
+export async function deliverItem(itemId: string, quantity?: number): Promise<void> {
+  const { error } = await supabase.rpc('deliver_item_units', { p_item_id: itemId, p_quantity: quantity ?? null });
+  if (error) throw new Error(error.message);
+}
+
+export type CancelSector = StageSector | 'delivery' | null;
+
+/** Cancela parte (ou todo) de um item: a quantidade ativa diminui e o cancelamento fica registrado. */
+export async function cancelItemUnits(itemId: string, quantity: number, reason: string, sector: CancelSector): Promise<void> {
+  const { error } = await supabase.rpc('cancel_item_units', { p_item_id: itemId, p_quantity: quantity, p_reason: reason, p_sector: sector });
   if (error) throw new Error(error.message);
 }
 
