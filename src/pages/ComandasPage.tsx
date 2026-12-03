@@ -290,7 +290,7 @@ export function ComandasPage() {
   const paidTotal = payments.reduce((acc, p) => acc + (Number(p.amount) || 0), 0);
   const remaining = Math.max(0, Number(comandaTotal.toFixed(2)) - Number(paidTotal.toFixed(2)));
 
-  const [splitPeople, setSplitPeople] = useState('2');
+  const [splitPeople, setSplitPeople] = useState('1');
 
   function splitShares(n: number): number[] {
     const cents = Math.round(comandaTotal * 100);
@@ -305,7 +305,7 @@ export function ComandasPage() {
   }
 
   function openPayment() {
-    setSplitPeople('2');
+    setSplitPeople('1');
     setPayments([{ method: 'cash', amount: Number(comandaTotal.toFixed(2)) }]);
     setPaymentOpen(true);
   }

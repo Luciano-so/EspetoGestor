@@ -142,7 +142,7 @@ export async function closeComanda(input: {
 }): Promise<string> {
   const { data, error } = await supabase.rpc('close_comanda', {
     p_comanda_id: input.comandaId,
-    p_payments: JSON.stringify(input.payments),
+    p_payments: input.payments,
     p_user_id: input.userId,
     p_user_role: input.userRole,
     p_allow_negative_stock: input.allowNegativeStock,
