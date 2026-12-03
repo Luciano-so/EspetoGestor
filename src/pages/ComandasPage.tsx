@@ -437,51 +437,56 @@ export function ComandasPage() {
             const locked = i.prep_status === 'delivered';
             return (
                     <div key={i.id} className="group px-4 py-2.5">
-                      <div className="flex items-center gap-3">
-                        <span className="shrink-0 min-w-[2rem] rounded-md bg-zinc-100 dark:bg-zinc-800 px-1.5 py-0.5 text-center text-xs font-bold text-zinc-700 dark:text-zinc-300 tabular-nums">
+                      <div className="flex items-start gap-2.5">
+                        <span className="mt-0.5 shrink-0 min-w-[2rem] rounded-md bg-zinc-100 dark:bg-zinc-800 px-1.5 py-0.5 text-center text-xs font-bold text-zinc-700 dark:text-zinc-300 tabular-nums">
                           {i.quantity}×
                         </span>
                         <div className="flex-1 min-w-0">
-                          <p className="text-sm leading-snug text-zinc-900 dark:text-white line-clamp-2">
-                            {i.product_name}
-                            {i.option_label && <span className="ml-1.5 rounded-md bg-orange-500/15 px-1.5 py-0.5 text-xs font-semibold text-orange-600 dark:text-orange-400">{i.option_label}</span>}
-                          </p>
-                          {i.prep_status && i.prep_status !== 'none' && i.prep_status !== 'draft' && (
-                            <span className={`mt-0.5 inline-block rounded-full px-2 py-0.5 text-[11px] font-semibold ${PREP_STATUS_CHIP[i.prep_status]}`}
-                              title={i.prep_sector ? `Setor: ${PREP_SECTOR_LABELS[i.prep_sector]}` : undefined}>
-                              {PREP_STATUS_LABELS[i.prep_status]}
+                          <div className="flex items-start gap-2">
+                            <p className="flex-1 min-w-0 text-sm font-medium leading-snug text-zinc-900 dark:text-white">{i.product_name}</p>
+                            <span className="shrink-0 whitespace-nowrap text-sm font-semibold text-zinc-900 dark:text-white tabular-nums">{formatCurrency(i.total)}</span>
+                          </div>
+                          <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                            {i.option_label && (
+                              <span className="whitespace-nowrap rounded-md bg-orange-500/15 px-1.5 py-0.5 text-[11px] font-semibold text-orange-600 dark:text-orange-400">{i.option_label}</span>
+                            )}
+                            {i.prep_status && i.prep_status !== 'none' && i.prep_status !== 'draft' && (
+                              <span className={`whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold ${PREP_STATUS_CHIP[i.prep_status]}`}
+                                title={i.prep_sector ? `Setor: ${PREP_SECTOR_LABELS[i.prep_sector]}` : undefined}>
+                                {PREP_STATUS_LABELS[i.prep_status]}
+                              </span>
+                            )}
+                            {i.notes && noteItemId !== i.id && (
+                              <button onClick={() => !locked && startItemNote(i.id, i.notes, i.option_label)} disabled={locked}
+                                className="inline-flex items-center gap-1 rounded-md bg-amber-500/15 px-1.5 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-400 hover:bg-amber-500/25 max-w-full">
+                                <StickyNote size={11} className="shrink-0" /> <span className="truncate">{i.notes}</span>
+                              </button>
+                            )}
+                            <span className="whitespace-nowrap text-[11px] text-zinc-500">{formatCurrency(i.unit_price)} un.</span>
+                            <span className="ml-auto flex items-center">
+                              {locked ? (
+                                <span className="p-1 text-zinc-300 dark:text-zinc-600" title="Item entregue: não pode ser alterado nem removido">
+                                  <Lock size={14} />
+                                </span>
+                              ) : (
+                                <>
+                                  <button onClick={() => startItemNote(i.id, i.notes, i.option_label)}
+                                    className="p-1 rounded-md text-zinc-400 hover:text-orange-500 hover:bg-orange-50 dark:hover:bg-orange-500/10"
+                                    title="Observação do item">
+                                    <StickyNote size={14} />
+                                  </button>
+                                  {isOpen && (
+                                    <button onClick={() => handleRemoveItem(i.id)}
+                                      className="p-1 rounded-md text-zinc-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/30"
+                                      title="Remover item">
+                                      <Trash2 size={14} />
+                                    </button>
+                                  )}
+                                </>
+                              )}
                             </span>
-                          )}
-                          {i.notes && noteItemId !== i.id ? (
-                            <button onClick={() => !locked && startItemNote(i.id, i.notes, i.option_label)} disabled={locked}
-                              className="mt-0.5 inline-flex items-center gap-1 rounded-md bg-amber-500/15 px-1.5 py-0.5 text-xs font-medium text-amber-700 dark:text-amber-400 hover:bg-amber-500/25 max-w-full">
-                              <StickyNote size={11} className="shrink-0" /> <span className="truncate">{i.notes}</span>
-                            </button>
-                          ) : (
-                            <p className="text-xs text-zinc-500">{formatCurrency(i.unit_price)} un.</p>
-                          )}
+                          </div>
                         </div>
-                        <span className="text-sm font-semibold text-zinc-900 dark:text-white tabular-nums">{formatCurrency(i.total)}</span>
-                        {locked ? (
-                          <span className="p-1.5 text-zinc-300 dark:text-zinc-600" title="Item entregue: não pode ser alterado nem removido">
-                            <Lock size={15} />
-                          </span>
-                        ) : (
-                        <div className="flex sm:opacity-0 sm:group-hover:opacity-100 transition">
-                          <button onClick={() => startItemNote(i.id, i.notes, i.option_label)}
-                            className="p-1.5 rounded-lg text-zinc-400 hover:text-orange-500 hover:bg-orange-50 dark:hover:bg-orange-500/10"
-                            title="Observação do item">
-                            <StickyNote size={15} />
-                          </button>
-                          {isOpen && (
-                            <button onClick={() => handleRemoveItem(i.id)}
-                              className="p-1.5 rounded-lg text-zinc-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/30"
-                              title="Remover item">
-                              <Trash2 size={15} />
-                            </button>
-                          )}
-                        </div>
-                        )}
                       </div>
 
                       {noteItemId === i.id && (
@@ -693,7 +698,7 @@ export function ComandasPage() {
                 <div className="flex border-b border-zinc-200 dark:border-zinc-800 text-sm">
                   {([
                     ['new', 'Novo pedido', drafts.length],
-                    ['sent', 'Enviados', orders.length],
+                    ['sent', 'Enviados', orders.filter((o) => items.some((i) => i.order_id === o.id)).length],
                     ['bill', 'Conta', null],
                   ] as const).map(([key, label, count]) => (
                     <button key={key} type="button" onClick={() => setOrderTab(key)}
