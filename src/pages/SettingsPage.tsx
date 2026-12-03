@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Loader2, Save } from 'lucide-react';
+import { Loader2, Save, BookOpen, Copy, ExternalLink } from 'lucide-react';
 import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
 import { Toast, type ToastState } from '../components/ui/Toast';
@@ -18,6 +18,7 @@ export function SettingsPage() {
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [changingPassword, setChangingPassword] = useState(false);
+  const menuUrl = `${window.location.origin}/cardapio`;
 
   useEffect(() => {
     getSettings()
@@ -68,6 +69,29 @@ export function SettingsPage() {
   return (
     <div className="space-y-4 max-w-2xl">
       {toast && <Toast toast={toast} onClose={() => setToast(null)} />}
+
+      <div className="bg-white dark:bg-zinc-900 rounded-xl border border-zinc-200 dark:border-zinc-800 p-5 shadow-sm space-y-3">
+        <h2 className="flex items-center gap-2 font-semibold text-zinc-900 dark:text-white">
+          <BookOpen size={18} className="text-orange-500" /> Cardápio online
+        </h2>
+        <p className="text-sm text-zinc-500">
+          Página pública (sem login) com os produtos ativos, preços e o que acompanha. É atualizada sozinha quando você altera os produtos.
+          Use o link num QR Code nas mesas ou envie pelo WhatsApp.
+        </p>
+        <div className="flex flex-wrap items-center gap-2">
+          <code className="flex-1 min-w-0 truncate rounded-lg bg-zinc-100 dark:bg-zinc-800 px-3 py-2 text-sm text-zinc-800 dark:text-zinc-200">{menuUrl}</code>
+          <Button variant="secondary" size="sm" onClick={async () => {
+            try { await navigator.clipboard.writeText(menuUrl); setToast({ type: 'success', message: 'Link copiado' }); }
+            catch { setToast({ type: 'error', message: 'Não foi possível copiar. Selecione o link e copie manualmente.' }); }
+          }}>
+            <Copy size={14} /> Copiar
+          </Button>
+          <a href={menuUrl} target="_blank" rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-orange-600 hover:bg-orange-700 px-3 py-1.5 text-sm font-medium text-white">
+            <ExternalLink size={14} /> Abrir
+          </a>
+        </div>
+      </div>
 
       <div className="bg-white dark:bg-zinc-900 rounded-xl border border-zinc-200 dark:border-zinc-800 p-5 shadow-sm space-y-4">
         <h2 className="font-semibold text-zinc-900 dark:text-white">Estabelecimento</h2>

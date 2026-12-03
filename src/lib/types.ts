@@ -29,6 +29,7 @@ export interface Product {
   product_variants?: ProductVariant[];
   prep_sector: PrepSector;
   prep_flow: PrepFlow;
+  description?: string | null;
   track_stock: boolean;
   active: boolean;
   deleted_at: string | null;
@@ -70,6 +71,7 @@ export interface ComandaItem {
   prep_status?: PrepStatus;
   prep_flow?: PrepFlow;
   delivered_by_name?: string | null;
+  item_description?: string | null;
   preparing_at?: string | null;
   ready_at?: string | null;
   delivered_at?: string | null;
@@ -83,6 +85,7 @@ export interface ProductVariant {
   name: string;
   price: number;
   prep_flow?: PrepFlow | null;
+  description?: string | null;
   sort_order: number;
 }
 

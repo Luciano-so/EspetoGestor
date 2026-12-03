@@ -606,6 +606,9 @@ export function ComandasPage() {
       <Modal open={!!picker} onClose={() => setPicker(null)} title={picker?.name ?? ''}>
         {picker && (
           <div className="space-y-4">
+            {picker.description && (
+              <p className="rounded-lg bg-zinc-100 dark:bg-zinc-800 px-3 py-2 text-sm text-zinc-600 dark:text-zinc-300">{picker.description}</p>
+            )}
             {(picker.product_variants?.length ?? 0) > 0 && (
               <div>
                 <p className="text-sm font-medium text-zinc-700 dark:text-zinc-300 mb-2">Escolha a variação</p>
@@ -621,6 +624,12 @@ export function ComandasPage() {
                     );
                   })}
                 </div>
+                {(() => {
+                  const desc = picker.product_variants!.find((v) => v.name === pickerVariant?.name)?.description;
+                  return desc ? (
+                    <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-400"><span className="font-semibold">{pickerVariant?.name}:</span> {desc}</p>
+                  ) : null;
+                })()}
               </div>
             )}
             {(picker.product_options?.length ?? 0) > 0 && (

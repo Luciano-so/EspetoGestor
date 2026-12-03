@@ -182,6 +182,12 @@ function StageCard({ stage, sector, now, busy, onMove }: {
         </div>
       </div>
 
+      {item.item_description && (
+        <p className={`mt-2 text-sm ${isComplement ? 'font-semibold text-violet-700 dark:text-violet-300' : 'text-zinc-500 dark:text-zinc-400'}`}>
+          {item.item_description}
+        </p>
+      )}
+
       {item.notes && (
         <p className="mt-2.5 flex items-start gap-1.5 rounded-lg bg-amber-500/15 px-2.5 py-1.5 text-sm font-medium text-amber-800 dark:text-amber-300">
           <StickyNote size={14} className="mt-0.5 shrink-0" /> {item.notes}

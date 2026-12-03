@@ -178,7 +178,7 @@ export async function listComandaHistory(input: {
 export async function getComandaLog(comandaId: string): Promise<{ items: ComandaItem[]; events: ComandaEvent[] }> {
   const [itemsRes, eventsRes] = await Promise.all([
     supabase.from('comanda_items').select('*').eq('comanda_id', comandaId).order('created_at'),
-    supabase.from('comanda_events').select('*').eq('comanda_id', comandaId).order('created_at'),
+    supabase.from('comanda_events').select('*').eq('comanda_id', comandaId).order('created_at', { ascending: false }),
   ]);
   if (itemsRes.error) throw new Error('Erro ao carregar itens: ' + itemsRes.error.message);
   if (eventsRes.error) throw new Error('Erro ao carregar o log: ' + eventsRes.error.message);

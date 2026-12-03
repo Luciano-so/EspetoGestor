@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Plus, Pencil, Trash2, Search, Loader2, X, ListChecks, Tags } from 'lucide-react';
 import { Button } from '../components/ui/Button';
-import { Input, Select } from '../components/ui/Input';
+import { Input, Select, Textarea } from '../components/ui/Input';
 import { Modal } from '../components/ui/Modal';
 import { formatCurrency } from '../lib/format';
 import {
@@ -22,7 +22,8 @@ interface FormState {
   track_stock: boolean;
   active: boolean;
   options: string[];
-  variants: { name: string; price: string; prep_flow: PrepFlow | '' }[];
+  variants: { name: string; price: string; prep_flow: PrepFlow | ''; description: string }[];
+  description: string;
   prep_sector: PrepSector | '';
   prep_flow: PrepFlow;
 }
@@ -35,7 +36,7 @@ const OPTION_PRESETS: { name: string; options: string[] }[] = [
 
 const emptyForm: FormState = {
   name: '', category_id: '', unit: 'un', sale_price: '', cost_price: '',
-  current_stock: '0', min_stock: '0', track_stock: true, active: true, options: [], variants: [], prep_sector: '', prep_flow: 'none',
+  current_stock: '0', min_stock: '0', track_stock: true, active: true, options: [], variants: [], prep_sector: '', prep_flow: 'none', description: '',
 };
 
 const VARIANT_PRESET = ['Avulso', 'Simples', 'Completo'];
@@ -111,7 +112,8 @@ export function ProductsPage() {
       track_stock: p.track_stock,
       active: p.active,
       options: (p.product_options ?? []).map((o) => o.label),
-      variants: (p.product_variants ?? []).map((v) => ({ name: v.name, price: String(v.price), prep_flow: v.prep_flow ?? '' })),
+      variants: (p.product_variants ?? []).map((v) => ({ name: v.name, price: String(v.price), prep_flow: v.prep_flow ?? '', description: v.description ?? '' })),
+      description: p.description ?? '',
       prep_sector: p.prep_sector ?? '',
       prep_flow: p.prep_flow ?? 'none',
     });
@@ -139,7 +141,7 @@ export function ProductsPage() {
     if (!name) return setError('Informe o nome do produto');
     if (!form.prep_sector) return setError('Informe o setor de direcionamento');
     const variants = form.variants
-      .map((v) => ({ name: v.name.trim(), price: parseMoney(v.price), prep_flow: v.prep_flow || null }))
+      .map((v) => ({ name: v.name.trim(), price: parseMoney(v.price), prep_flow: v.prep_flow || null, description: v.description.trim() || null }))
       .filter((v) => v.name || !isNaN(v.price));
     for (const v of variants) {
       if (!v.name) return setError('Informe o nome de todas as variações');
@@ -168,6 +170,7 @@ export function ProductsPage() {
       active: form.active,
       prep_sector: form.prep_sector,
       prep_flow: form.prep_flow,
+      description: form.description.trim() || null,
     };
 
     setSaving(true);
@@ -182,8 +185,8 @@ export function ProductsPage() {
       }
       const before = (editing?.product_options ?? []).map((o) => o.label).join('|');
       if (pending.join('|') !== before) await setProductOptions(productId, pending);
-      const beforeVariants = (editing?.product_variants ?? []).map((v) => `${v.name}:${Number(v.price)}:${v.prep_flow ?? ''}`).join('|');
-      if (variants.map((v) => `${v.name}:${v.price}:${v.prep_flow ?? ''}`).join('|') !== beforeVariants) {
+      const beforeVariants = (editing?.product_variants ?? []).map((v) => `${v.name}:${Number(v.price)}:${v.prep_flow ?? ''}:${v.description ?? ''}`).join('|');
+      if (variants.map((v) => `${v.name}:${v.price}:${v.prep_flow ?? ''}:${v.description ?? ''}`).join('|') !== beforeVariants) {
         await setProductVariants(productId, variants);
       }
       setModalOpen(false);
@@ -317,6 +320,9 @@ export function ProductsPage() {
       <Modal open={modalOpen} onClose={() => setModalOpen(false)} title={editing ? 'Editar produto' : 'Novo produto'} wide>
         <form onSubmit={handleSubmit} className="space-y-4">
           <Input label="Nome" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
+          <Textarea label="O que acompanha / descrição" rows={2} maxLength={300} value={form.description}
+            onChange={(e) => setForm({ ...form, description: e.target.value })}
+            placeholder="Ex.: mandioca, farofa e vinagrete" hint="Aparece ao lançar na comanda, nos painéis de produção e no cardápio online" />
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
@@ -383,7 +389,8 @@ export function ProductsPage() {
               </p>
             </div>
             {form.variants.map((v, idx) => (
-              <div key={idx} className="flex gap-2">
+              <div key={idx} className="space-y-1.5 rounded-lg bg-zinc-50 dark:bg-zinc-800/40 p-2">
+              <div className="flex gap-2">
                 <input
                   value={v.name}
                   onChange={(e) => setForm((f) => ({ ...f, variants: f.variants.map((x, i) => (i === idx ? { ...x, name: e.target.value } : x)) }))}
@@ -413,15 +420,23 @@ export function ProductsPage() {
                   <X size={16} />
                 </button>
               </div>
+                <input
+                  value={v.description}
+                  onChange={(e) => setForm((f) => ({ ...f, variants: f.variants.map((x, i) => (i === idx ? { ...x, description: e.target.value } : x)) }))}
+                  placeholder="O que acompanha esta variação (ex.: mandioca, salada, farofa e molho)"
+                  maxLength={200}
+                  className="w-full rounded-lg border border-zinc-300 dark:border-zinc-600 bg-white dark:bg-zinc-800 px-3 py-1.5 text-xs text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-orange-500"
+                />
+              </div>
             ))}
             <div className="flex flex-wrap items-center gap-1.5">
               <Button type="button" variant="secondary" size="sm"
-                onClick={() => setForm((f) => ({ ...f, variants: [...f.variants, { name: '', price: '', prep_flow: '' }] }))}>
+                onClick={() => setForm((f) => ({ ...f, variants: [...f.variants, { name: '', price: '', prep_flow: '', description: '' }] }))}>
                 <Plus size={14} /> Variação
               </Button>
               {form.variants.length === 0 && (
                 <button type="button"
-                  onClick={() => setForm((f) => ({ ...f, variants: VARIANT_PRESET.map((name, i) => ({ name, price: i === 0 ? f.sale_price : '', prep_flow: name === 'Simples' ? 'grill_kitchen' : '' })) }))}
+                  onClick={() => setForm((f) => ({ ...f, variants: VARIANT_PRESET.map((name, i) => ({ name, price: i === 0 ? f.sale_price : '', prep_flow: name === 'Simples' ? 'grill_kitchen' : '', description: '' })) }))}
                   className="rounded-full border border-dashed border-zinc-300 dark:border-zinc-600 px-2 py-0.5 text-xs text-zinc-500 hover:border-orange-400 hover:text-orange-600">
                   + Avulso / Simples / Completo
                 </button>
