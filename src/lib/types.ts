@@ -34,6 +34,7 @@ export interface Product {
   active: boolean;
   sellable?: boolean;
   show_on_menu?: boolean;
+  lock_after_production?: boolean;
   deleted_at: string | null;
   created_at: string;
   updated_at: string;

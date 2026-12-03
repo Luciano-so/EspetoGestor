@@ -25,6 +25,7 @@ interface FormState {
   active: boolean;
   sellable: boolean;
   show_on_menu: boolean;
+  lock_after_production: boolean;
   options: string[];
   variants: { name: string; price: string; prep_flow: PrepFlow | ''; description: string }[];
   description: string;
@@ -40,7 +41,7 @@ const OPTION_PRESETS: { name: string; options: string[] }[] = [
 
 const emptyForm: FormState = {
   name: '', category_id: '', unit: 'un', sale_price: '', cost_price: '',
-  current_stock: '0', min_stock: '0', track_stock: true, active: true, sellable: true, show_on_menu: true, options: [], variants: [], prep_sector: '', prep_flow: 'none', description: '',
+  current_stock: '0', min_stock: '0', track_stock: true, active: true, sellable: true, show_on_menu: true, lock_after_production: false, options: [], variants: [], prep_sector: '', prep_flow: 'none', description: '',
 };
 
 const VARIANT_PRESET = ['Avulso', 'Simples', 'Completo'];
@@ -120,6 +121,7 @@ export function ProductsPage() {
       active: p.active,
       sellable: p.sellable ?? true,
       show_on_menu: p.show_on_menu ?? true,
+      lock_after_production: p.lock_after_production ?? false,
       options: (p.product_options ?? []).map((o) => o.label),
       variants: (p.product_variants ?? []).map((v) => ({ name: v.name, price: String(v.price), prep_flow: v.prep_flow ?? '', description: v.description ?? '' })),
       description: p.description ?? '',
@@ -178,6 +180,7 @@ export function ProductsPage() {
       active: form.active,
       sellable: form.sellable,
       show_on_menu: form.sellable && form.show_on_menu,
+      lock_after_production: form.prep_flow !== 'none' && form.lock_after_production,
       prep_sector: form.prep_sector,
       prep_flow: form.prep_flow,
       description: form.description.trim() || null,
@@ -434,6 +437,13 @@ export function ProductsPage() {
                   <option key={k} value={k}>{PREP_FLOW_LABELS[k]}</option>
                 ))}
               </Select>
+              <label className={`flex items-start gap-2 text-sm text-zinc-700 dark:text-zinc-300 ${form.prep_flow === 'none' ? 'opacity-50' : ''}`}>
+                <input type="checkbox" checked={form.prep_flow !== 'none' && form.lock_after_production} disabled={form.prep_flow === 'none'}
+                  onChange={(e) => setForm({ ...form, lock_after_production: e.target.checked })} className="mt-0.5 accent-orange-600" />
+                <span>Não permitir cancelar depois que a produção começar
+                  <span className="block text-xs text-zinc-500">Após "Iniciar" na churrasqueira/cozinha, o item não pode ser removido da comanda.</span>
+                </span>
+              </label>
             </div>
           </div>
 

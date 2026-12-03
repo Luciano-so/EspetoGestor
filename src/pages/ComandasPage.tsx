@@ -480,7 +480,9 @@ export function ComandasPage() {
           const isOpen = detailComanda.status === 'open';
           const drafts = items.filter((i) => i.prep_status === 'draft');
           const renderItem = (i: (typeof items)[number]) => {
-            const locked = i.prep_status === 'delivered';
+            const started = ['in_production', 'waiting_kitchen', 'waiting_grill', 'ready'].includes(i.prep_status ?? '');
+            const productLocked = started && products.find((p) => p.id === i.product_id)?.lock_after_production === true;
+            const locked = i.prep_status === 'delivered' || productLocked;
             const marked = pendingRemovals.has(i.id);
             return (
                     <div key={i.id} className={`group px-4 py-2.5 ${marked ? 'bg-red-50 dark:bg-red-500/10' : ''}`}>
@@ -515,7 +517,7 @@ export function ComandasPage() {
                             <span className="whitespace-nowrap text-[11px] text-zinc-500">{formatCurrency(i.unit_price)} un.</span>
                             <span className="ml-auto flex items-center">
                               {locked ? (
-                                <span className="p-1 text-zinc-300 dark:text-zinc-600" title="Item entregue: não pode ser alterado nem removido">
+                                <span className="p-1 text-zinc-300 dark:text-zinc-600" title={productLocked ? 'Já entrou em produção: este produto não pode ser cancelado' : 'Item entregue: não pode ser alterado nem removido'}>
                                   <Lock size={14} />
                                 </span>
                               ) : marked ? (

@@ -71,6 +71,7 @@ export async function createProduct(input: {
   active: boolean;
   sellable: boolean;
   show_on_menu: boolean;
+  lock_after_production: boolean;
   prep_sector: string;
   prep_flow: string;
   description: string | null;
