@@ -27,6 +27,7 @@ export interface Product {
   min_stock: number;
   product_options?: ProductOption[];
   product_variants?: ProductVariant[];
+  prep_sector: PrepSector;
   track_stock: boolean;
   active: boolean;
   deleted_at: string | null;
@@ -64,6 +65,12 @@ export interface ComandaItem {
   notes?: string | null;
   option_label?: string | null;
   variant_label?: string | null;
+  prep_sector?: PrepSector;
+  prep_status?: PrepStatus;
+  preparing_at?: string | null;
+  ready_at?: string | null;
+  delivered_at?: string | null;
+  prep_updated_at?: string | null;
   created_at: string;
 }
 
@@ -177,3 +184,19 @@ export interface ComandaEvent {
   user_name: string | null;
   created_at: string;
 }
+
+export type PrepSector = 'kitchen' | 'buffet' | 'other';
+export type PrepStatus = 'pending' | 'preparing' | 'ready' | 'delivered';
+
+export const PREP_SECTOR_LABELS: Record<PrepSector, string> = {
+  kitchen: 'Cozinha',
+  buffet: 'Buffet',
+  other: 'Outros',
+};
+
+export const PREP_STATUS_LABELS: Record<PrepStatus, string> = {
+  pending: 'Aguardando',
+  preparing: 'Em preparação',
+  ready: 'Pronto',
+  delivered: 'Entregue',
+};

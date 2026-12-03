@@ -7,7 +7,7 @@ import { formatCurrency } from '../lib/format';
 import {
   listProducts, listCategories, createProduct, updateProduct, softDeleteProduct, createCategory, setProductOptions, setProductVariants,
 } from '../services/productService';
-import type { Product, ProductCategory } from '../lib/types';
+import { PREP_SECTOR_LABELS, type PrepSector, type Product, type ProductCategory } from '../lib/types';
 
 const UNITS = ['un', 'kg', 'porção', 'litro', 'dose'];
 
@@ -23,6 +23,7 @@ interface FormState {
   active: boolean;
   options: string[];
   variants: { name: string; price: string }[];
+  prep_sector: PrepSector | '';
 }
 
 const OPTION_PRESETS: { name: string; options: string[] }[] = [
@@ -33,7 +34,7 @@ const OPTION_PRESETS: { name: string; options: string[] }[] = [
 
 const emptyForm: FormState = {
   name: '', category_id: '', unit: 'un', sale_price: '', cost_price: '',
-  current_stock: '0', min_stock: '0', track_stock: true, active: true, options: [], variants: [],
+  current_stock: '0', min_stock: '0', track_stock: true, active: true, options: [], variants: [], prep_sector: '',
 };
 
 const VARIANT_PRESET = ['Avulso', 'Simples', 'Completo'];
@@ -110,6 +111,7 @@ export function ProductsPage() {
       active: p.active,
       options: (p.product_options ?? []).map((o) => o.label),
       variants: (p.product_variants ?? []).map((v) => ({ name: v.name, price: String(v.price) })),
+      prep_sector: p.prep_sector ?? '',
     });
     setOptionDraft('');
     setError(null);
@@ -133,6 +135,7 @@ export function ProductsPage() {
     setError(null);
     const name = form.name.trim();
     if (!name) return setError('Informe o nome do produto');
+    if (!form.prep_sector) return setError('Informe o setor de direcionamento');
     const variants = form.variants
       .map((v) => ({ name: v.name.trim(), price: parseMoney(v.price) }))
       .filter((v) => v.name || !isNaN(v.price));
@@ -161,6 +164,7 @@ export function ProductsPage() {
       min_stock: minStock,
       track_stock: form.track_stock,
       active: form.active,
+      prep_sector: form.prep_sector,
     };
 
     setSaving(true);
@@ -235,6 +239,7 @@ export function ProductsPage() {
                 <tr className="bg-zinc-50 dark:bg-zinc-800/60 text-left text-zinc-500 dark:text-zinc-400">
                   <th className="px-4 py-3 font-medium">Produto</th>
                   <th className="px-4 py-3 font-medium hidden md:table-cell">Categoria</th>
+                  <th className="px-4 py-3 font-medium hidden lg:table-cell">Setor</th>
                   <th className="px-4 py-3 font-medium">Preço</th>
                   <th className="px-4 py-3 font-medium hidden sm:table-cell">Estoque</th>
                   <th className="px-4 py-3 font-medium">Situação</th>
@@ -255,6 +260,7 @@ export function ProductsPage() {
                         )}
                       </td>
                       <td className="px-4 py-3 hidden md:table-cell text-zinc-500">{p.product_categories?.name ?? '—'}</td>
+                      <td className="px-4 py-3 hidden lg:table-cell text-zinc-500">{p.prep_sector ? PREP_SECTOR_LABELS[p.prep_sector] : '—'}</td>
                       <td className="px-4 py-3">
                         {(p.product_variants?.length ?? 0) > 0 ? (
                           <div className="space-y-0.5">
@@ -320,9 +326,19 @@ export function ProductsPage() {
                 <Button type="button" variant="secondary" size="sm" onClick={handleAddCategory}>Criar</Button>
               </div>
             </div>
-            <Select label="Unidade de medida" value={form.unit} onChange={(e) => setForm({ ...form, unit: e.target.value })}>
-              {UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
-            </Select>
+            <div className="space-y-4">
+              <Select label="Unidade de medida" value={form.unit} onChange={(e) => setForm({ ...form, unit: e.target.value })}>
+                {UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
+              </Select>
+              <Select label="Setor de direcionamento *" value={form.prep_sector} required
+                onChange={(e) => setForm({ ...form, prep_sector: e.target.value as PrepSector })}
+                hint="Para onde o item vai ao ser lançado na comanda">
+                <option value="" disabled>Selecione…</option>
+                {(Object.keys(PREP_SECTOR_LABELS) as PrepSector[]).map((k) => (
+                  <option key={k} value={k}>{PREP_SECTOR_LABELS[k]}</option>
+                ))}
+              </Select>
+            </div>
           </div>
 
           <div className="grid grid-cols-2 gap-4">

@@ -8,7 +8,17 @@ import { Input, Textarea } from '../components/ui/Input';
 import { Modal } from '../components/ui/Modal';
 import { Toast, type ToastState } from '../components/ui/Toast';
 import { formatCurrency, formatTime } from '../lib/format';
-import { PAYMENT_METHOD_LABELS, type Comanda, type PaymentMethod, type Product, type SalePayment, type TableWithState } from '../lib/types';
+import {
+  PAYMENT_METHOD_LABELS, PREP_SECTOR_LABELS, PREP_STATUS_LABELS,
+  type Comanda, type PaymentMethod, type PrepSector, type PrepStatus, type Product, type SalePayment, type TableWithState,
+} from '../lib/types';
+
+const PREP_STATUS_CHIP: Record<PrepStatus, string> = {
+  pending: 'bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-400',
+  preparing: 'bg-sky-100 text-sky-700 dark:bg-sky-500/15 dark:text-sky-400',
+  ready: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400',
+  delivered: 'bg-zinc-200 text-zinc-600 dark:bg-zinc-700 dark:text-zinc-300',
+};
 import { addTable, listTables, openComanda, listComandaItems, addComandaItem, deleteComandaItem, updateComandaItemNotes, updateComandaNotes, markAwaitingPayment, reopenComanda, cancelComanda, closeComanda } from '../services/comandaService';
 import { listProducts } from '../services/productService';
 import { getSetting } from '../services/settingsService';
@@ -61,7 +71,7 @@ export function ComandasPage() {
 
   const [detailComanda, setDetailComanda] = useState<Comanda | null>(null);
   const [detailTableName, setDetailTableName] = useState(0);
-  const [items, setItems] = useState<{ id: string; product_id: string; product_name: string; unit_price: number; quantity: number; total: number; notes?: string | null; option_label?: string | null }[]>([]);
+  const [items, setItems] = useState<{ id: string; product_id: string; product_name: string; unit_price: number; quantity: number; total: number; notes?: string | null; option_label?: string | null; prep_sector?: PrepSector; prep_status?: PrepStatus }[]>([]);
   const [itemQty, setItemQty] = useState('1');
   const [notesEditing, setNotesEditing] = useState('');
   const [notesOpen, setNotesOpen] = useState(false);
@@ -483,6 +493,12 @@ export function ComandasPage() {
                             {i.product_name}
                             {i.option_label && <span className="ml-1.5 rounded-md bg-orange-500/15 px-1.5 py-0.5 text-xs font-semibold text-orange-600 dark:text-orange-400">{i.option_label}</span>}
                           </p>
+                          {i.prep_status && i.prep_sector && (
+                            <span className={`mt-0.5 inline-block rounded-full px-2 py-0.5 text-[11px] font-semibold ${PREP_STATUS_CHIP[i.prep_status]}`}
+                              title={`Setor: ${PREP_SECTOR_LABELS[i.prep_sector]}`}>
+                              {PREP_SECTOR_LABELS[i.prep_sector]} · {PREP_STATUS_LABELS[i.prep_status]}
+                            </span>
+                          )}
                           {i.notes && noteItemId !== i.id ? (
                             <button onClick={() => startItemNote(i.id, i.notes, i.option_label)}
                               className="mt-0.5 inline-flex items-center gap-1 rounded-md bg-amber-500/15 px-1.5 py-0.5 text-xs font-medium text-amber-700 dark:text-amber-400 hover:bg-amber-500/25 max-w-full">

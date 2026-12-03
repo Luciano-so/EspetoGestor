@@ -69,6 +69,7 @@ export async function createProduct(input: {
   min_stock: number;
   track_stock: boolean;
   active: boolean;
+  prep_sector: string;
 }): Promise<Product> {
   const { data, error } = await supabase.from('products').insert(input).select().single();
   if (error) throw new Error('Erro ao cadastrar produto: ' + error.message);

@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   Loader2, Search, ScrollText, DoorOpen, Plus, Minus, Pencil, StickyNote, Clock, RotateCcw,
-  CheckCircle2, Ban, Wallet, User as UserIcon, ArrowRightLeft, Receipt,
+  CheckCircle2, Ban, Wallet, User as UserIcon, ArrowRightLeft, Receipt, ChefHat,
 } from 'lucide-react';
 import { Modal } from '../components/ui/Modal';
 import { formatCurrency, formatDateTime, formatTime } from '../lib/format';
 import { listComandaHistory, getComandaLog, type ComandaHistoryRow, type HistoryStatus } from '../services/comandaService';
-import { PAYMENT_METHOD_LABELS, type ComandaEvent, type ComandaItem } from '../lib/types';
+import { PAYMENT_METHOD_LABELS, PREP_SECTOR_LABELS, PREP_STATUS_LABELS, type ComandaEvent, type ComandaItem } from '../lib/types';
 
 function localDate(d = new Date()): string {
   const pad = (n: number) => String(n).padStart(2, '0');
@@ -33,6 +33,7 @@ const EVENT_STYLE: Record<string, { icon: typeof Plus; cls: string }> = {
   payment: { icon: Wallet, cls: 'text-emerald-600 bg-emerald-500/15' },
   closed: { icon: CheckCircle2, cls: 'text-emerald-600 bg-emerald-500/15' },
   cancelled: { icon: Ban, cls: 'text-red-600 bg-red-500/15' },
+  prep_status: { icon: ChefHat, cls: 'text-violet-600 bg-violet-500/15' },
 };
 
 function rowTotal(c: ComandaHistoryRow): number {
@@ -240,6 +241,10 @@ export function ComandaHistoryPage() {
                           <p className="text-xs text-zinc-500">
                             {formatCurrency(i.unit_price)} un. · {formatTime(i.created_at)}
                             {i.notes && <> · obs.: {i.notes}</>}
+                            {i.prep_sector && i.prep_status && (
+                              <> · {PREP_SECTOR_LABELS[i.prep_sector]}: {PREP_STATUS_LABELS[i.prep_status]}
+                                {i.delivered_at && i.prep_status === 'delivered' && <> às {formatTime(i.delivered_at)}</>}</>
+                            )}
                           </p>
                         </div>
                         <span className="font-semibold tabular-nums text-zinc-900 dark:text-white">{formatCurrency(i.total)}</span>
