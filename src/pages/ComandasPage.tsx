@@ -628,10 +628,37 @@ export function ComandasPage() {
             )}
             <Input label="Observação (opcional)" value={pickerNote} onChange={(e) => setPickerNote(e.target.value)}
               placeholder="Ex.: sem sal" maxLength={120} />
-            <div className="flex items-center justify-between gap-2 pt-1">
-              <span className="text-sm text-zinc-500">
-                {itemQty}× {formatCurrency(pickerVariant?.price ?? picker.sale_price)}
-              </span>
+            <div>
+              <p className="text-sm font-medium text-zinc-700 dark:text-zinc-300 mb-2">Quantidade</p>
+              {(() => {
+                const qty = Math.max(1, Math.floor(parseFloat(itemQty.replace(',', '.')) || 1));
+                const unit = pickerVariant?.price ?? picker.sale_price;
+                return (
+                  <div className="flex items-center gap-3">
+                    <div className="flex items-center rounded-xl border-2 border-zinc-200 dark:border-zinc-700">
+                      <button type="button" onClick={() => setItemQty(String(Math.max(1, qty - 1)))} disabled={qty <= 1}
+                        className="p-3 text-zinc-600 dark:text-zinc-300 hover:text-orange-600 disabled:opacity-30" aria-label="Diminuir quantidade">
+                        <Minus size={18} />
+                      </button>
+                      <input value={itemQty} inputMode="numeric"
+                        onChange={(e) => setItemQty(e.target.value.replace(/\D/g, '').slice(0, 3))}
+                        onBlur={() => setItemQty(String(qty))}
+                        className="w-12 bg-transparent text-center text-lg font-bold tabular-nums text-zinc-900 dark:text-white focus:outline-none"
+                        aria-label="Quantidade" />
+                      <button type="button" onClick={() => setItemQty(String(qty + 1))}
+                        className="p-3 text-zinc-600 dark:text-zinc-300 hover:text-orange-600" aria-label="Aumentar quantidade">
+                        <Plus size={18} />
+                      </button>
+                    </div>
+                    <div className="text-sm text-zinc-500">
+                      {qty}× {formatCurrency(unit)}
+                      <span className="block text-base font-bold text-zinc-900 dark:text-white">{formatCurrency(qty * unit)}</span>
+                    </div>
+                  </div>
+                );
+              })()}
+            </div>
+            <div className="flex items-center justify-end gap-2 pt-1">
               <div className="flex gap-2">
                 <Button variant="secondary" onClick={() => setPicker(null)}>Cancelar</Button>
                 <Button
