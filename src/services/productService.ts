@@ -117,30 +117,17 @@ export async function registerStockMovement(input: {
   userId: string;
   allowNegative: boolean;
 }): Promise<void> {
-  const { product, type, quantity, description, userId, allowNegative } = input;
+  const { product, type, quantity, description, allowNegative } = input;
   if (quantity <= 0) throw new Error('Quantidade deve ser maior que zero');
-
-  const delta = type === 'in' ? quantity : -quantity;
-  const newStock = product.current_stock + delta;
-
-  if (newStock < 0 && !allowNegative) {
-    throw new Error('Estoque insuficiente. Apenas administradores podem autorizar estoque negativo.');
-  }
-
-  const { error: movError } = await supabase.from('stock_movements').insert({
-    product_id: product.id,
-    type,
-    quantity,
-    description,
-    user_id: userId,
+  // Feito no banco em uma única transação (trava o produto, valida e grava o histórico).
+  const { error } = await supabase.rpc('register_stock_movement', {
+    p_product_id: product.id,
+    p_type: type,
+    p_quantity: quantity,
+    p_description: description,
+    p_allow_negative: allowNegative,
   });
-  if (movError) throw new Error('Erro ao registrar movimentação: ' + movError.message);
-
-  const { error: updError } = await supabase
-    .from('products')
-    .update({ current_stock: newStock, updated_at: new Date().toISOString() })
-    .eq('id', product.id);
-  if (updError) throw new Error('Erro ao atualizar estoque: ' + updError.message);
+  if (error) throw new Error(error.message);
 }
 
 export async function listStockMovements(productId?: string): Promise<StockMovement[]> {
