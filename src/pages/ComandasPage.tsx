@@ -687,10 +687,10 @@ export function ComandasPage() {
               </button>
             </div>
 
-            <div className={`grid gap-4 ${isOpen ? 'md:grid-cols-2' : ''}`}>
+            <div className={`grid gap-4 min-w-0 ${isOpen ? 'md:grid-cols-2' : ''}`}>
               {/* Produtos */}
               {isOpen && (
-                <section className="flex flex-col min-h-0">
+                <section className="flex flex-col min-h-0 min-w-0">
                   <div className="flex gap-2 mb-2">
                     <div className="relative flex-1">
                       <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
@@ -745,7 +745,7 @@ export function ComandasPage() {
               )}
 
               {/* Pedidos da mesa: abas */}
-              <section className="flex flex-col rounded-2xl border border-zinc-200 dark:border-zinc-700 overflow-hidden">
+              <section className="flex flex-col min-w-0 rounded-2xl border border-zinc-200 dark:border-zinc-700 overflow-hidden">
                 <div className="flex border-b border-zinc-200 dark:border-zinc-800 text-sm">
                   {([
                     ['new', 'Novo pedido', drafts.length],
@@ -785,7 +785,7 @@ export function ComandasPage() {
             </div>
 
             {/* Ações */}
-            <div className="flex flex-col-reverse sm:flex-row sm:items-center gap-2 border-t border-zinc-200 dark:border-zinc-800 -mx-5 px-5 pt-4">
+            <div className="flex flex-col-reverse sm:flex-row sm:items-center gap-2 border-t border-zinc-200 dark:border-zinc-800 -mx-4 px-4 sm:-mx-5 sm:px-5 pt-4">
               <button
                 onClick={() => { setCancelTarget(detailComanda); setCancelReason(''); }}
                 className="flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20"
@@ -1111,7 +1111,7 @@ export function ComandasPage() {
             </div>
 
             {/* ---------- Rodapé ---------- */}
-            <div className="border-t border-zinc-200 dark:border-zinc-800 -mx-5 px-5 pt-4 space-y-3">
+            <div className="border-t border-zinc-200 dark:border-zinc-800 -mx-4 px-4 sm:-mx-5 sm:px-5 pt-4 space-y-3">
               <div>
                 <div className="flex items-center justify-between text-sm mb-1.5">
                   <span className="text-zinc-500">

@@ -166,7 +166,51 @@ export function UsersPage() {
             <Loader2 className="animate-spin mr-2" size={18} /> Carregando…
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <>
+          {/* Celular: cartões */}
+          <div className="sm:hidden divide-y divide-zinc-100 dark:divide-zinc-800">
+            {users.map((u) => (
+              <div key={u.id} className="px-4 py-3 space-y-2">
+                <div className="flex items-start gap-2">
+                  {u.role === 'admin'
+                    ? <ShieldCheck size={18} className="mt-0.5 shrink-0 text-orange-600" />
+                    : <UserIcon size={18} className="mt-0.5 shrink-0 text-zinc-400" />}
+                  <div className="flex-1 min-w-0">
+                    <p className="font-semibold text-zinc-900 dark:text-white">{u.name}{u.id === currentUser?.id && ' (você)'}</p>
+                    <p className="text-xs text-zinc-500">login: <span className="font-mono">{u.username ?? '—'}</span></p>
+                  </div>
+                  <button
+                    onClick={() => toggleActive(u)}
+                    disabled={u.id === currentUser?.id}
+                    className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold disabled:opacity-60 ${
+                      u.active ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400' : 'bg-zinc-200 text-zinc-600 dark:bg-zinc-700 dark:text-zinc-300'}`}
+                  >
+                    {u.active ? 'Ativo' : 'Inativo'}
+                  </button>
+                </div>
+                <div className="flex items-center gap-2">
+                  <select
+                    value={u.role}
+                    onChange={(e) => changeRole(u, e.target.value as UserRole)}
+                    disabled={u.id === currentUser?.id}
+                    className="flex-1 min-w-0 rounded-lg border border-zinc-300 dark:border-zinc-600 bg-white dark:bg-zinc-800 px-2.5 py-1.5 text-sm text-zinc-900 dark:text-white disabled:opacity-60"
+                  >
+                    <option value="admin">Administrador</option>
+                    <option value="operator">Operador</option>
+                  </select>
+                  <button onClick={() => openEdit(u)} title="Editar"
+                    className="p-2 rounded-lg text-zinc-500 hover:text-orange-600 hover:bg-orange-50 dark:hover:bg-orange-500/10">
+                    <Pencil size={18} />
+                  </button>
+                  <button onClick={() => { setPwdUser(u); setPwd({ password: '', confirm: '' }); setPwdError(null); }} title="Alterar senha"
+                    className="p-2 rounded-lg text-zinc-500 hover:text-orange-600 hover:bg-orange-50 dark:hover:bg-orange-500/10">
+                    <KeyRound size={18} />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+          <div className="hidden sm:block overflow-x-auto">
             <table className="w-full text-sm">
               <thead className="bg-zinc-50 dark:bg-zinc-800/60 text-left text-zinc-500">
                 <tr>
@@ -230,6 +274,7 @@ export function UsersPage() {
               </tbody>
             </table>
           </div>
+          </>
         )}
       </div>
 

@@ -251,7 +251,47 @@ export function ProductsPage() {
         ) : visible.length === 0 ? (
           <p className="text-sm text-zinc-500 text-center py-16">Nenhum produto cadastrado.</p>
         ) : (
-          <div className="overflow-x-auto">
+          <>
+          {/* Celular: cartões com todas as ações visíveis */}
+          <div className="sm:hidden divide-y divide-zinc-100 dark:divide-zinc-800">
+            {visible.map((p) => {
+              const low = p.track_stock && p.current_stock <= p.min_stock;
+              return (
+                <div key={p.id} className="px-4 py-3">
+                  <div className="flex items-start gap-2">
+                    <div className="flex-1 min-w-0">
+                      <p className="font-semibold leading-snug text-zinc-900 dark:text-white">{p.name}</p>
+                      <p className="text-xs text-zinc-500">
+                        {p.product_categories?.name ?? 'Sem categoria'}
+                        {p.prep_flow && p.prep_flow !== 'none' && <> · {PREP_FLOW_LABELS[p.prep_flow]}</>}
+                      </p>
+                    </div>
+                    <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold ${p.active ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400' : 'bg-zinc-200 text-zinc-600 dark:bg-zinc-700 dark:text-zinc-300'}`}>
+                      {p.active ? 'Ativo' : 'Inativo'}
+                    </span>
+                  </div>
+                  <div className="mt-1.5 text-sm text-zinc-800 dark:text-zinc-200">
+                    {(p.product_variants?.length ?? 0) > 0 ? (
+                      <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs">
+                        {p.product_variants!.map((v) => (
+                          <span key={v.id} className="whitespace-nowrap"><span className="text-zinc-500">{v.name}:</span> <b>{formatCurrency(v.price)}</b></span>
+                        ))}
+                      </div>
+                    ) : <b>{formatCurrency(p.sale_price)}</b>}
+                  </div>
+                  <div className="mt-2 flex items-center gap-1">
+                    <span className={`flex-1 text-xs ${low ? 'font-semibold text-amber-600' : 'text-zinc-500'}`}>
+                      {p.track_stock ? <>Estoque: {p.current_stock} {p.unit}{low && ' ⚠'}</> : 'Estoque: não controla'}
+                    </span>
+                    <button onClick={() => setStockProduct(p)} className="p-2 rounded-lg text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800" title="Estoque"><Boxes size={18} /></button>
+                    <button onClick={() => openEdit(p)} className="p-2 rounded-lg text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800" title="Editar"><Pencil size={18} /></button>
+                    <button onClick={() => handleDelete(p)} className="p-2 rounded-lg text-red-500 hover:bg-red-50 dark:hover:bg-red-900/30" title="Remover"><Trash2 size={18} /></button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+          <div className="hidden sm:block overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
                 <tr className="bg-zinc-50 dark:bg-zinc-800/60 text-left text-zinc-500 dark:text-zinc-400">
@@ -329,6 +369,7 @@ export function ProductsPage() {
               </tbody>
             </table>
           </div>
+          </>
         )}
       </div>
 

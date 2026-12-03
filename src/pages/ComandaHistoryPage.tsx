@@ -166,7 +166,7 @@ export function ComandaHistoryPage() {
                   return (
                     <tr key={c.id} onClick={() => openDetail(c)}
                       className="cursor-pointer hover:bg-orange-50 dark:hover:bg-orange-500/5">
-                      <td className="px-4 py-3 font-semibold">
+                      <td className="px-4 py-3 font-semibold whitespace-nowrap">
                         Mesa {c.dining_tables?.number ?? '?'}
                         {c.customer_name && <span className="block text-xs font-normal text-zinc-500">{c.customer_name}</span>}
                       </td>
