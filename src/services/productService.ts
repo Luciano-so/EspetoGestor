@@ -1,5 +1,5 @@
 import { supabase } from '../lib/supabase';
-import type { Product, ProductCategory, ProductOption, StockMovement, StockMovementType } from '../lib/types';
+import type { Product, ProductCategory, ProductOption, ProductVariant, StockMovement, StockMovementType } from '../lib/types';
 
 export async function listProducts(includeInactive = true): Promise<Product[]> {
   let query = supabase
@@ -11,22 +11,30 @@ export async function listProducts(includeInactive = true): Promise<Product[]> {
   if (error) throw new Error('Erro ao carregar produtos: ' + error.message);
   const products = (data ?? []) as Product[];
 
-  // Opções são carregadas à parte: se a tabela ainda não existir no banco, os produtos continuam funcionando.
-  const { data: options, error: optError } = await supabase
-    .from('product_options')
-    .select('id, product_id, label, sort_order')
-    .order('sort_order');
-  if (optError) {
-    console.warn('Opções de produto indisponíveis:', optError.message);
-    return products.map((p) => ({ ...p, product_options: [] }));
+  // Opções e variações são carregadas à parte: se as tabelas ainda não existirem, os produtos continuam funcionando.
+  const [optRes, varRes] = await Promise.all([
+    supabase.from('product_options').select('id, product_id, label, sort_order').order('sort_order'),
+    supabase.from('product_variants').select('id, product_id, name, price, sort_order').order('sort_order'),
+  ]);
+  if (optRes.error) console.warn('Opções de produto indisponíveis:', optRes.error.message);
+  if (varRes.error) console.warn('Variações de produto indisponíveis:', varRes.error.message);
+  const optionsBy = groupBy((optRes.data ?? []) as ProductOption[]);
+  const variantsBy = groupBy(((varRes.data ?? []) as ProductVariant[]).map((v) => ({ ...v, price: Number(v.price) })));
+  return products.map((p) => ({
+    ...p,
+    product_options: optionsBy.get(p.id) ?? [],
+    product_variants: variantsBy.get(p.id) ?? [],
+  }));
+}
+
+function groupBy<T extends { product_id: string }>(rows: T[]): Map<string, T[]> {
+  const map = new Map<string, T[]>();
+  for (const r of rows) {
+    const list = map.get(r.product_id) ?? [];
+    list.push(r);
+    map.set(r.product_id, list);
   }
-  const byProduct = new Map<string, ProductOption[]>();
-  for (const o of (options ?? []) as ProductOption[]) {
-    const list = byProduct.get(o.product_id) ?? [];
-    list.push(o);
-    byProduct.set(o.product_id, list);
-  }
-  return products.map((p) => ({ ...p, product_options: byProduct.get(p.id) ?? [] }));
+  return map;
 }
 
 export async function listCategories(): Promise<ProductCategory[]> {
@@ -81,6 +89,16 @@ export async function setProductOptions(productId: string, labels: string[]): Pr
     .from('product_options')
     .insert(clean.map((label, i) => ({ product_id: productId, label, sort_order: i })));
   if (error) throw new Error('Erro ao salvar opções: ' + error.message);
+}
+
+export async function setProductVariants(productId: string, variants: { name: string; price: number }[]): Promise<void> {
+  const { error: delError } = await supabase.from('product_variants').delete().eq('product_id', productId);
+  if (delError) throw new Error('Erro ao salvar variações: ' + delError.message);
+  if (variants.length === 0) return;
+  const { error } = await supabase
+    .from('product_variants')
+    .insert(variants.map((v, i) => ({ product_id: productId, name: v.name, price: v.price, sort_order: i })));
+  if (error) throw new Error('Erro ao salvar variações: ' + error.message);
 }
 
 export async function softDeleteProduct(id: string): Promise<void> {

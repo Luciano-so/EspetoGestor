@@ -26,6 +26,7 @@ export interface Product {
   current_stock: number;
   min_stock: number;
   product_options?: ProductOption[];
+  product_variants?: ProductVariant[];
   track_stock: boolean;
   active: boolean;
   deleted_at: string | null;
@@ -62,7 +63,16 @@ export interface ComandaItem {
   total: number;
   notes?: string | null;
   option_label?: string | null;
+  variant_label?: string | null;
   created_at: string;
+}
+
+export interface ProductVariant {
+  id: string;
+  product_id: string;
+  name: string;
+  price: number;
+  sort_order: number;
 }
 
 export interface ProductOption {

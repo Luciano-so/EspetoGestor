@@ -115,19 +115,21 @@ export function ComandasPage() {
 
   const [picker, setPicker] = useState<Product | null>(null);
   const [pickerOption, setPickerOption] = useState<string | null>(null);
+  const [pickerVariant, setPickerVariant] = useState<{ name: string; price: number } | null>(null);
   const [pickerNote, setPickerNote] = useState('');
 
   function quickAdd(product: Product) {
-    if ((product.product_options?.length ?? 0) > 0) {
+    if ((product.product_options?.length ?? 0) > 0 || (product.product_variants?.length ?? 0) > 0) {
       setPicker(product);
       setPickerOption(null);
+      setPickerVariant(null);
       setPickerNote('');
       return;
     }
     void launchItem(product);
   }
 
-  async function launchItem(product: Product, extra: { option_label?: string | null; notes?: string | null } = {}) {
+  async function launchItem(product: Product, extra: { option_label?: string | null; notes?: string | null; variant?: { name: string; price: number } | null } = {}) {
     if (!detailComanda) return;
     const qty = parseFloat(itemQty.replace(',', '.'));
     if (isNaN(qty) || qty <= 0) return setToast({ type: 'error', message: 'Quantidade inválida' });
@@ -449,7 +451,11 @@ export function ComandasPage() {
                           className="relative text-left rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800/40 p-3 hover:border-orange-400 hover:bg-orange-50 dark:hover:bg-orange-500/10 active:scale-[0.98] transition disabled:opacity-40 disabled:cursor-not-allowed"
                         >
                           <p className="text-sm font-medium text-zinc-900 dark:text-white line-clamp-2 pr-5">{p.name}</p>
-                          <p className="text-sm font-semibold text-orange-600 dark:text-orange-400 mt-1">{formatCurrency(p.sale_price)}</p>
+                          <p className="text-sm font-semibold text-orange-600 dark:text-orange-400 mt-1">
+                            {(p.product_variants?.length ?? 0) > 0
+                              ? `a partir de ${formatCurrency(Math.min(...p.product_variants!.map((v) => v.price)))}`
+                              : formatCurrency(p.sale_price)}
+                          </p>
                           {out && <p className="text-[10px] uppercase text-red-500 mt-0.5">Sem estoque</p>}
                           <span className="absolute top-2.5 right-2.5 text-zinc-400">
                             {addingId === p.id ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />}
@@ -587,6 +593,24 @@ export function ComandasPage() {
       <Modal open={!!picker} onClose={() => setPicker(null)} title={picker?.name ?? ''}>
         {picker && (
           <div className="space-y-4">
+            {(picker.product_variants?.length ?? 0) > 0 && (
+              <div>
+                <p className="text-sm font-medium text-zinc-700 dark:text-zinc-300 mb-2">Escolha a variação</p>
+                <div className="grid grid-cols-3 gap-2">
+                  {picker.product_variants!.map((v) => {
+                    const active = pickerVariant?.name === v.name;
+                    return (
+                      <button key={v.id} type="button" onClick={() => setPickerVariant({ name: v.name, price: v.price })}
+                        className={`rounded-xl border-2 px-2 py-3 text-sm font-semibold transition-colors ${active ? 'border-orange-500 bg-orange-500/10 text-orange-600 dark:text-orange-400' : 'border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:border-orange-300'}`}>
+                        {v.name}
+                        <span className="block text-xs font-normal mt-0.5 opacity-80">{formatCurrency(v.price)}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+            {(picker.product_options?.length ?? 0) > 0 && (
             <div>
               <p className="text-sm font-medium text-zinc-700 dark:text-zinc-300 mb-2">Escolha uma opção</p>
               <div className="grid grid-cols-2 gap-2">
@@ -601,17 +625,22 @@ export function ComandasPage() {
                 })}
               </div>
             </div>
+            )}
             <Input label="Observação (opcional)" value={pickerNote} onChange={(e) => setPickerNote(e.target.value)}
               placeholder="Ex.: sem sal" maxLength={120} />
             <div className="flex items-center justify-between gap-2 pt-1">
               <span className="text-sm text-zinc-500">
-                {itemQty}× {formatCurrency(picker.sale_price)}
+                {itemQty}× {formatCurrency(pickerVariant?.price ?? picker.sale_price)}
               </span>
               <div className="flex gap-2">
                 <Button variant="secondary" onClick={() => setPicker(null)}>Cancelar</Button>
                 <Button
-                  onClick={() => launchItem(picker, { option_label: pickerOption, notes: pickerNote })}
-                  disabled={!pickerOption || addingId !== null}
+                  onClick={() => launchItem(picker, { option_label: pickerOption, notes: pickerNote, variant: pickerVariant })}
+                  disabled={
+                    ((picker.product_options?.length ?? 0) > 0 && !pickerOption) ||
+                    ((picker.product_variants?.length ?? 0) > 0 && !pickerVariant) ||
+                    addingId !== null
+                  }
                 >
                   {addingId ? <Loader2 size={16} className="animate-spin" /> : <Plus size={16} />} Lançar
                 </Button>

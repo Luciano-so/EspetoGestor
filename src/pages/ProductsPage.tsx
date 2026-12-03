@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { Plus, Pencil, Trash2, Search, Loader2, X, ListChecks } from 'lucide-react';
+import { Plus, Pencil, Trash2, Search, Loader2, X, ListChecks, Tags } from 'lucide-react';
 import { Button } from '../components/ui/Button';
 import { Input, Select } from '../components/ui/Input';
 import { Modal } from '../components/ui/Modal';
 import { formatCurrency } from '../lib/format';
 import {
-  listProducts, listCategories, createProduct, updateProduct, softDeleteProduct, createCategory, setProductOptions,
+  listProducts, listCategories, createProduct, updateProduct, softDeleteProduct, createCategory, setProductOptions, setProductVariants,
 } from '../services/productService';
 import type { Product, ProductCategory } from '../lib/types';
 
@@ -22,6 +22,7 @@ interface FormState {
   track_stock: boolean;
   active: boolean;
   options: string[];
+  variants: { name: string; price: string }[];
 }
 
 const OPTION_PRESETS: { name: string; options: string[] }[] = [
@@ -32,8 +33,14 @@ const OPTION_PRESETS: { name: string; options: string[] }[] = [
 
 const emptyForm: FormState = {
   name: '', category_id: '', unit: 'un', sale_price: '', cost_price: '',
-  current_stock: '0', min_stock: '0', track_stock: true, active: true, options: [],
+  current_stock: '0', min_stock: '0', track_stock: true, active: true, options: [], variants: [],
 };
+
+const VARIANT_PRESET = ['Avulso', 'Simples', 'Completo'];
+
+function parseMoney(v: string): number {
+  return parseFloat(v.replace(',', '.'));
+}
 
 export function ProductsPage() {
   const [products, setProducts] = useState<Product[]>([]);
@@ -102,6 +109,7 @@ export function ProductsPage() {
       track_stock: p.track_stock,
       active: p.active,
       options: (p.product_options ?? []).map((o) => o.label),
+      variants: (p.product_variants ?? []).map((v) => ({ name: v.name, price: String(v.price) })),
     });
     setOptionDraft('');
     setError(null);
@@ -124,8 +132,19 @@ export function ProductsPage() {
     e.preventDefault();
     setError(null);
     const name = form.name.trim();
-    const salePrice = parseFloat(form.sale_price.replace(',', '.'));
     if (!name) return setError('Informe o nome do produto');
+    const variants = form.variants
+      .map((v) => ({ name: v.name.trim(), price: parseMoney(v.price) }))
+      .filter((v) => v.name || !isNaN(v.price));
+    for (const v of variants) {
+      if (!v.name) return setError('Informe o nome de todas as variações');
+      if (isNaN(v.price) || v.price < 0) return setError(`Preço inválido na variação "${v.name}"`);
+    }
+    if (new Set(variants.map((v) => v.name.toLowerCase())).size !== variants.length) {
+      return setError('Há variações com o mesmo nome');
+    }
+    // Com variações, o preço base do produto é o da primeira variação.
+    const salePrice = variants.length > 0 ? variants[0].price : parseMoney(form.sale_price);
     if (isNaN(salePrice) || salePrice < 0) return setError('Informe um preço de venda válido');
     const costPrice = form.cost_price.trim() ? parseFloat(form.cost_price.replace(',', '.')) : null;
     if (costPrice != null && (isNaN(costPrice) || costPrice < 0)) return setError('Custo inválido');
@@ -156,6 +175,10 @@ export function ProductsPage() {
       }
       const before = (editing?.product_options ?? []).map((o) => o.label).join('|');
       if (pending.join('|') !== before) await setProductOptions(productId, pending);
+      const beforeVariants = (editing?.product_variants ?? []).map((v) => `${v.name}:${Number(v.price)}`).join('|');
+      if (variants.map((v) => `${v.name}:${v.price}`).join('|') !== beforeVariants) {
+        await setProductVariants(productId, variants);
+      }
       setModalOpen(false);
       await load();
     } catch (err) {
@@ -232,7 +255,17 @@ export function ProductsPage() {
                         )}
                       </td>
                       <td className="px-4 py-3 hidden md:table-cell text-zinc-500">{p.product_categories?.name ?? '—'}</td>
-                      <td className="px-4 py-3">{formatCurrency(p.sale_price)}</td>
+                      <td className="px-4 py-3">
+                        {(p.product_variants?.length ?? 0) > 0 ? (
+                          <div className="space-y-0.5">
+                            {p.product_variants!.map((v) => (
+                              <div key={v.id} className="whitespace-nowrap text-xs">
+                                <span className="text-zinc-500">{v.name}:</span> <span className="font-semibold">{formatCurrency(v.price)}</span>
+                              </div>
+                            ))}
+                          </div>
+                        ) : formatCurrency(p.sale_price)}
+                      </td>
                       <td className="px-4 py-3 hidden sm:table-cell">
                         {!p.track_stock ? (
                           <span className="text-zinc-400">Não controla</span>
@@ -293,8 +326,11 @@ export function ProductsPage() {
           </div>
 
           <div className="grid grid-cols-2 gap-4">
-            <Input label="Preço de venda (R$)" type="number" step="0.01" min="0" value={form.sale_price}
-              onChange={(e) => setForm({ ...form, sale_price: e.target.value })} required />
+            <Input label={form.variants.length > 0 ? 'Preço de venda (definido pelas variações)' : 'Preço de venda (R$)'}
+              type="number" step="0.01" min="0"
+              value={form.variants.length > 0 ? (form.variants[0]?.price ?? '') : form.sale_price}
+              onChange={(e) => setForm({ ...form, sale_price: e.target.value })}
+              required={form.variants.length === 0} disabled={form.variants.length > 0} />
             <Input label="Custo (opcional, R$)" type="number" step="0.01" min="0" value={form.cost_price}
               onChange={(e) => setForm({ ...form, cost_price: e.target.value })} />
           </div>
@@ -304,6 +340,51 @@ export function ProductsPage() {
               onChange={(e) => setForm({ ...form, current_stock: e.target.value })} disabled={!form.track_stock} />
             <Input label="Estoque mínimo" type="number" step="0.001" value={form.min_stock}
               onChange={(e) => setForm({ ...form, min_stock: e.target.value })} disabled={!form.track_stock} />
+          </div>
+
+          <div className="rounded-xl border border-zinc-200 dark:border-zinc-700 p-3 space-y-2.5">
+            <div>
+              <p className="flex items-center gap-1.5 text-sm font-medium text-zinc-700 dark:text-zinc-300">
+                <Tags size={15} className="text-orange-500" /> Variações de preço
+              </p>
+              <p className="text-xs text-zinc-500 mt-0.5">
+                Cada variação tem seu próprio preço e é escolhida ao lançar na comanda (ex.: Avulso / Simples / Completo). Deixe vazio se o produto tem preço único.
+              </p>
+            </div>
+            {form.variants.map((v, idx) => (
+              <div key={idx} className="flex gap-2">
+                <input
+                  value={v.name}
+                  onChange={(e) => setForm((f) => ({ ...f, variants: f.variants.map((x, i) => (i === idx ? { ...x, name: e.target.value } : x)) }))}
+                  placeholder="Nome (ex.: Simples)"
+                  className="flex-1 min-w-0 rounded-lg border border-zinc-300 dark:border-zinc-600 bg-white dark:bg-zinc-800 px-3 py-1.5 text-sm text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-orange-500"
+                />
+                <input
+                  type="number" step="0.01" min="0" inputMode="decimal"
+                  value={v.price}
+                  onChange={(e) => setForm((f) => ({ ...f, variants: f.variants.map((x, i) => (i === idx ? { ...x, price: e.target.value } : x)) }))}
+                  placeholder="R$"
+                  className="w-24 rounded-lg border border-zinc-300 dark:border-zinc-600 bg-white dark:bg-zinc-800 px-3 py-1.5 text-sm text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-orange-500"
+                />
+                <button type="button" onClick={() => setForm((f) => ({ ...f, variants: f.variants.filter((_, i) => i !== idx) }))}
+                  className="p-1.5 rounded-lg text-zinc-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-500/10" aria-label={`Remover variação ${v.name}`}>
+                  <X size={16} />
+                </button>
+              </div>
+            ))}
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Button type="button" variant="secondary" size="sm"
+                onClick={() => setForm((f) => ({ ...f, variants: [...f.variants, { name: '', price: '' }] }))}>
+                <Plus size={14} /> Variação
+              </Button>
+              {form.variants.length === 0 && (
+                <button type="button"
+                  onClick={() => setForm((f) => ({ ...f, variants: VARIANT_PRESET.map((name, i) => ({ name, price: i === 0 ? f.sale_price : '' })) }))}
+                  className="rounded-full border border-dashed border-zinc-300 dark:border-zinc-600 px-2 py-0.5 text-xs text-zinc-500 hover:border-orange-400 hover:text-orange-600">
+                  + Avulso / Simples / Completo
+                </button>
+              )}
+            </div>
           </div>
 
           <div className="rounded-xl border border-zinc-200 dark:border-zinc-700 p-3 space-y-2.5">

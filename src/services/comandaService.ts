@@ -71,16 +71,19 @@ export async function addComandaItem(
   comandaId: string,
   product: Product,
   quantity: number,
-  extra: { option_label?: string | null; notes?: string | null } = {},
+  extra: { option_label?: string | null; notes?: string | null; variant?: { name: string; price: number } | null } = {},
 ): Promise<void> {
   if (quantity <= 0) throw new Error('Quantidade deve ser maior que zero');
+  const variant = extra.variant ?? null;
+  const unitPrice = variant ? variant.price : product.sale_price;
   const { error } = await supabase.from('comanda_items').insert({
     comanda_id: comandaId,
     product_id: product.id,
-    product_name: product.name,
-    unit_price: product.sale_price,
+    product_name: variant ? `${product.name} (${variant.name})` : product.name,
+    unit_price: unitPrice,
     quantity,
-    total: quantity * product.sale_price,
+    total: quantity * unitPrice,
+    variant_label: variant?.name ?? null,
     option_label: extra.option_label || null,
     notes: extra.notes?.trim() || null,
   });
