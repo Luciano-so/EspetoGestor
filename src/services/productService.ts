@@ -1,18 +1,32 @@
 import { supabase } from '../lib/supabase';
-import type { Product, ProductCategory, StockMovement, StockMovementType } from '../lib/types';
+import type { Product, ProductCategory, ProductOption, StockMovement, StockMovementType } from '../lib/types';
 
 export async function listProducts(includeInactive = true): Promise<Product[]> {
   let query = supabase
     .from('products')
-    .select('*, product_categories(name), product_options(id, product_id, label, sort_order)')
+    .select('*, product_categories(name)')
     .order('name', { ascending: true });
   if (!includeInactive) query = query.eq('active', true);
   const { data, error } = await query;
   if (error) throw new Error('Erro ao carregar produtos: ' + error.message);
-  return ((data ?? []) as Product[]).map((p) => ({
-    ...p,
-    product_options: [...(p.product_options ?? [])].sort((a, b) => a.sort_order - b.sort_order),
-  }));
+  const products = (data ?? []) as Product[];
+
+  // Opções são carregadas à parte: se a tabela ainda não existir no banco, os produtos continuam funcionando.
+  const { data: options, error: optError } = await supabase
+    .from('product_options')
+    .select('id, product_id, label, sort_order')
+    .order('sort_order');
+  if (optError) {
+    console.warn('Opções de produto indisponíveis:', optError.message);
+    return products.map((p) => ({ ...p, product_options: [] }));
+  }
+  const byProduct = new Map<string, ProductOption[]>();
+  for (const o of (options ?? []) as ProductOption[]) {
+    const list = byProduct.get(o.product_id) ?? [];
+    list.push(o);
+    byProduct.set(o.product_id, list);
+  }
+  return products.map((p) => ({ ...p, product_options: byProduct.get(p.id) ?? [] }));
 }
 
 export async function listCategories(): Promise<ProductCategory[]> {
