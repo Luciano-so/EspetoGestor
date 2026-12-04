@@ -6,12 +6,14 @@ interface SwitchProps {
   title: string;
   hint?: ReactNode;
   disabled?: boolean;
+  /** 'split': texto à esquerda e a chave no canto direito (cabeçalhos de cartão). */
+  layout?: 'left' | 'split';
 }
 
 /** Chave liga/desliga acessível (checkbox com role="switch"). */
-export function Switch({ checked, onChange, title, hint, disabled }: SwitchProps) {
+export function Switch({ checked, onChange, title, hint, disabled, layout = 'left' }: SwitchProps) {
   return (
-    <label className={`flex items-start gap-3 ${disabled ? 'opacity-50' : 'cursor-pointer'}`}>
+    <label className={`flex items-start gap-3 ${layout === 'split' ? 'w-full flex-row-reverse justify-between' : ''} ${disabled ? 'opacity-50' : 'cursor-pointer'}`}>
       <input type="checkbox" role="switch" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} className="peer sr-only" />
       <span
         aria-hidden

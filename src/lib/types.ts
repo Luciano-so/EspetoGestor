@@ -344,6 +344,8 @@ export interface StockMovement {
 export interface TableWithState {
   id: string;
   number: number;
+  /** Código do QR da mesa (usado no endereço do cliente). */
+  qr_token?: string;
   seats: number;
   active: boolean;
   comanda: Comanda | null;

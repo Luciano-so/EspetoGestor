@@ -39,6 +39,10 @@ export interface Account {
   };
   items: AccountItem[];
   requests: AccountRequest[];
+  establishment?: string;
+  ordering_enabled?: boolean;
+  /** Endereço do pedido da mesa (o mesmo QR da mesa); ausente quando a comanda não é de mesa. */
+  order_token?: string | null;
   /** O que o estabelecimento liberou para o cliente fazer pelo celular. */
   features?: { call_waiter: boolean; request_bill: boolean };
 }
@@ -67,10 +71,4 @@ export async function cancelRequest(code: string, requestId: string): Promise<vo
   const { data, error } = await supabase.rpc('public_account_cancel_request', { p_code: code, p_request_id: requestId });
   if (error) throw new Error(error.message);
   if ((data as { invalid?: boolean } | null)?.invalid) throw new Error('Código inválido ou conta encerrada');
-}
-
-/** A conta do cliente está liberada nas configurações? Em caso de falha, considera indisponível. */
-export async function isAccountEnabled(): Promise<boolean> {
-  const { data, error } = await supabase.rpc('public_account_enabled');
-  return !error && data === true;
 }

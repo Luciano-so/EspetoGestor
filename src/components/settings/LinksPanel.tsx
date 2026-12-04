@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { BookOpen, Check, Copy, ExternalLink, Hash, LayoutGrid, QrCode, Smartphone } from 'lucide-react';
 import QRCode from 'qrcode';
 import { Button } from '../ui/Button';
+import { Select } from '../ui/Input';
 import { useSettings } from '../../context/SettingsContext';
 import { supabase } from '../../lib/supabase';
 import { SettingsCard } from './SettingsCard';
@@ -9,17 +10,19 @@ import { SettingsCard } from './SettingsCard';
 interface TableLink { id: string; number: number; qr_token: string }
 
 /** Linha de um link: título, situação, endereço com copiar/abrir e QR Code sob demanda. */
-function LinkRow({ title, description, url, enabled = true, hint }: {
+function LinkRow({ title, description, url, enabled = true, hint, initialQr = false }: {
   title: string;
   description: string;
   url: string;
   enabled?: boolean;
   /** Quando o endereço é só um modelo (não abre sozinho). */
   hint?: string;
+  /** Já mostra o QR Code aberto. */
+  initialQr?: boolean;
 }) {
   const [copied, setCopied] = useState(false);
   const [qr, setQr] = useState<string | null>(null);
-  const [showQr, setShowQr] = useState(false);
+  const [showQr, setShowQr] = useState(initialQr);
 
   useEffect(() => {
     if (!showQr || qr) return;
@@ -67,6 +70,8 @@ export function LinksPanel() {
   const origin = window.location.origin;
   const [tables, setTables] = useState<TableLink[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState('');
+  const current = tables.find((t) => t.id === selectedId) ?? tables[0];
 
   useEffect(() => {
     let alive = true;
@@ -85,8 +90,6 @@ export function LinksPanel() {
         <div className="divide-y divide-zinc-100 dark:divide-zinc-800">
           <LinkRow title="Cardápio online" description="Produtos ativos, preços e o que acompanha. Atualiza sozinho quando você altera os produtos. Ideal para o QR Code na entrada ou para enviar por WhatsApp."
             url={`${origin}/cardapio`} />
-          <LinkRow title="Acompanhar a conta (digitar o código)" description="Alternativa ao QR da mesa: o cliente digita o código de 6 dígitos que o garçom informa (ele aparece dentro da comanda) e vê a conta, chama o garçom ou pede a conta."
-            url={`${origin}/conta`} enabled={settings.customer_account.enabled} />
         </div>
       </SettingsCard>
 
@@ -98,13 +101,18 @@ export function LinksPanel() {
         {tables.length === 0 && !error ? (
           <p className="text-sm text-zinc-500">Nenhuma mesa cadastrada.</p>
         ) : (
-          <div className="divide-y divide-zinc-100 dark:divide-zinc-800">
-            {tables.map((t) => (
-              <LinkRow key={t.id} title={`Mesa ${t.number}`} description="Pedido e conta pelo celular nesta mesa." url={`${origin}/mesa/${t.qr_token}`} enabled={settings.qr_ordering.enabled || settings.customer_account.enabled} />
-            ))}
+          <div className="space-y-3">
+            <div className="max-w-xs">
+              <Select label="Mesa" value={current?.id ?? ''} onChange={(e) => setSelectedId(e.target.value)}>
+                {tables.map((t) => <option key={t.id} value={t.id}>Mesa {t.number}</option>)}
+              </Select>
+            </div>
+            {current && (
+              <LinkRow key={current.id} title={`Mesa ${current.number}`} description="O cliente lê o QR, digita o código da comanda e faz pedidos e acompanha a conta."
+                url={`${origin}/mesa/${current.qr_token}`} enabled={settings.qr_ordering.enabled || settings.customer_account.enabled} initialQr />
+            )}
           </div>
-        )}
-        <p className="text-xs text-zinc-500 dark:text-zinc-400">Para imprimir todos os QRs de uma vez, use "QR das mesas" na tela de Comandas.</p>
+        )}        <p className="text-xs text-zinc-500 dark:text-zinc-400">Para imprimir todos os QRs de uma vez, use "QR das mesas" na tela de Comandas.</p>
       </SettingsCard>
 
       <SettingsCard title="Para a equipe (com login)" icon={<BookOpen size={18} className="text-orange-500" />}>

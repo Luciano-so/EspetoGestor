@@ -5,7 +5,6 @@ import App from './App.tsx';
 import { ErrorBoundary } from './components/ui/ErrorBoundary';
 import { installGlobalErrorHandlers } from './lib/errorReporter';
 import { hideHostBadge } from './lib/hideHostBadge';
-import { PublicAccountPage } from './pages/PublicAccountPage';
 import { PublicMenuPage } from './pages/PublicMenuPage';
 import { PublicOrderPage } from './pages/PublicOrderPage';
 import './index.css';
@@ -26,10 +25,6 @@ function TableOrder() {
   return <PublicOrderPage token={token} />;
 }
 
-function AccountByCode() {
-  const { code } = useParams();
-  return <PublicAccountPage code={code} />;
-}
 
 const legacy = legacyHashPath();
 if (legacy) window.history.replaceState(null, '', legacy);
@@ -41,8 +36,6 @@ createRoot(document.getElementById('root')!).render(
         <Routes>
           <Route path="/cardapio" element={<PublicMenuPage />} />
           <Route path="/mesa/:token" element={<TableOrder />} />
-          <Route path="/conta" element={<PublicAccountPage />} />
-          <Route path="/conta/:code" element={<AccountByCode />} />
           <Route path="/*" element={<App />} />
         </Routes>
       </BrowserRouter>

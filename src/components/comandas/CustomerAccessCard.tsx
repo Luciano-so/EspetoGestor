@@ -8,18 +8,20 @@ import type { RequestAction } from '../../services/requestService';
 import { RequestActions } from './RequestControls';
 
 /** Código e QR da conta do cliente, mais os chamados desta comanda. O garçom compartilha o código e atende pelo mesmo lugar. */
-export function CustomerAccessCard({ enabled, comanda, requests, busy, onAct }: {
+export function CustomerAccessCard({ enabled, tableToken, comanda, requests, busy, onAct }: {
   enabled: boolean;
+  /** Código do QR da mesa; sem ele (balcão, viagem, delivery) o cliente não tem página e o código não é mostrado. */
+  tableToken: string | null;
   comanda: Comanda;
   requests: ServiceRequest[];
   busy: Set<string>;
   onAct: (id: string, action: RequestAction) => void;
 }) {
-  const code = enabled ? comanda.access_code : null;
+  const code = enabled && tableToken ? comanda.access_code : null;
   const [showQr, setShowQr] = useState(false);
   const [qr, setQr] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
-  const url = code ? `${window.location.origin}/conta/${code}` : '';
+  const url = code && tableToken ? `${window.location.origin}/mesa/${tableToken}` : '';
 
   useEffect(() => {
     if (!showQr || !url) return;
@@ -42,7 +44,7 @@ export function CustomerAccessCard({ enabled, comanda, requests, busy, onAct }: 
     try { await navigator.clipboard.writeText(url); setCopied(true); window.setTimeout(() => setCopied(false), 2000); } catch { /* sem permissão */ }
   }
   async function share() {
-    try { await navigator.share({ title: 'Sua conta', text: `Acompanhe sua conta (código ${formatCode(code ?? '')})`, url }); } catch { /* cancelado */ }
+    try { await navigator.share({ title: 'Sua conta', text: `Escaneie o QR da mesa e digite o código ${formatCode(code ?? '')}`, url }); } catch { /* cancelado */ }
   }
 
   const iconBtn = 'inline-flex h-8 w-8 items-center justify-center rounded-full text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-orange-600';
@@ -62,7 +64,7 @@ export function CustomerAccessCard({ enabled, comanda, requests, busy, onAct }: 
       {showQr && code && (
         <div className="inline-flex flex-col items-center gap-1 rounded-lg bg-white p-2 ring-1 ring-zinc-200">
           {qr ? <img src={qr} alt={`QR Code da conta ${formatCode(code)}`} width={160} height={160} /> : <div className="h-[160px] w-[160px]" />}
-          <p className="text-[11px] text-zinc-600">Aponte a câmera para ver a conta</p>
+          <p className="text-[11px] text-zinc-600">Aponte a câmera e digite o código</p>
         </div>
       )}
       {requests.map((r) => (

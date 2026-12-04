@@ -97,7 +97,7 @@ export function ComandaDetailModal({ comanda, products, tables, openComandas, re
         <div className="space-y-4">
           <DetailInfoBar comanda={comanda} isOpen={isOpen} onCustomer={() => setDialog({ kind: 'customer' })}
             onReward={() => setDialog({ kind: 'reward' })} onNotes={() => setDialog({ kind: 'notes' })} />
-          <CustomerAccessCard enabled={accountEnabled} comanda={comanda} requests={requests.byComanda.get(comanda.id) ?? []} busy={requests.busy} onAct={(id, a) => void requests.act(id, a)} />
+          <CustomerAccessCard enabled={accountEnabled} tableToken={tables.find((t) => t.id === comanda.table_id)?.qr_token ?? null} comanda={comanda} requests={requests.byComanda.get(comanda.id) ?? []} busy={requests.busy} onAct={(id, a) => void requests.act(id, a)} />
 
           <div className={`grid gap-4 min-w-0 ${isOpen ? 'md:grid-cols-2' : ''}`}>
             {isOpen && <ProductPicker products={sellable} addingId={itemActions.addingId} onPick={pick} />}

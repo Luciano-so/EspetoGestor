@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AccountBody } from '../components/account/AccountBody';
+import { CODE_LENGTH, fetchAccount, normalizeCode } from '../services/accountService';
 import { useAccount } from '../components/account/useAccount';
 import { Logo } from '../components/ui/Logo';
 import { Loader2, Minus, Plus, ShoppingCart, X, CheckCircle2, Search } from 'lucide-react';
@@ -9,17 +10,25 @@ import { formatCurrency } from '../lib/format';
 interface MenuVariant { name: string; price: number; description: string | null }
 interface MenuProduct { id: string; name: string; description: string | null; price: number; out_of_stock?: boolean; variants: MenuVariant[]; options: string[] }
 interface Menu { establishment: string; categories: { name: string; products: MenuProduct[] }[] }
-interface TableInfo { table_number: number; establishment: string; has_open_comanda: boolean; ordering_enabled?: boolean; account_enabled?: boolean; code?: string | null }
+interface TableInfo { table_number: number; label?: string; establishment: string; has_open_comanda: boolean; ordering_enabled?: boolean; account_enabled?: boolean }
 interface CartLine { key: string; product: MenuProduct; variant: MenuVariant | null; option: string | null; notes: string; quantity: number }
 
 const CATEGORY_TITLES: Record<string, string> = { Espetinho: 'Espetinhos', Bebida: 'Bebidas', Suco: 'Sucos', Sobremesa: 'Sobremesas' };
 const NAME_KEY = 'espeto.qr.name';
 
-/** Pedido feito pelo cliente na mesa, pelo QR Code (/mesa/<token>). Os itens chegam para o garçom confirmar. */
+const CODE_KEY = 'espeto.qr.code.';
+
+/**
+ * Página única do cliente pelo celular, aberta pelo QR da mesa (/mesa/<token>).
+ * Pedir e Minha conta só aparecem depois de informar o código de 6 dígitos da comanda (o garçom informa na mesa).
+ */
 export function PublicOrderPage({ token }: { token: string }) {
   const [menu, setMenu] = useState<Menu | null>(null);
   const [table, setTable] = useState<TableInfo | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [unlocked, setUnlocked] = useState<string | null>(() => {
+    try { return sessionStorage.getItem(CODE_KEY + token); } catch { return null; }
+  });
   const [query, setQuery] = useState('');
   const [cart, setCart] = useState<CartLine[]>([]);
   const [cartOpen, setCartOpen] = useState(false);
@@ -33,18 +42,28 @@ export function PublicOrderPage({ token }: { token: string }) {
   const [sendError, setSendError] = useState<string | null>(null);
   const [done, setDone] = useState<number | null>(null);
   const [tab, setTab] = useState<'pedir' | 'conta'>('pedir');
+  const [gateBusy, setGateBusy] = useState(false);
+  const [gateError, setGateError] = useState<string | null>(null);
 
+  // Carrega o cardápio e a mesa: pelo QR (token) ou pela conta (código)
   useEffect(() => {
-    Promise.all([supabase.rpc('public_table_info', { p_token: token }), supabase.rpc('public_menu')]).then(([t, m]) => {
-      if (t.error || !t.data) return setError('Mesa não encontrada. Leia o QR Code da mesa novamente.');
+    let alive = true;
+    void (async () => {
+      const m = await supabase.rpc('public_menu');
+      if (!alive) return;
       if (m.error || !m.data) return setError('Não foi possível carregar o cardápio. Tente novamente em instantes.');
+      const menuData = m.data as Menu;
+      const t = await supabase.rpc('public_table_info', { p_token: token });
+      if (!alive) return;
+      if (t.error || !t.data) return setError('Mesa não encontrada. Leia o QR Code da mesa novamente.');
       setTable(t.data as TableInfo);
-      setMenu(m.data as Menu);
-      document.title = `Mesa ${(t.data as TableInfo).table_number} — ${(m.data as Menu).establishment}`;
-    });
+      document.title = `Mesa ${(t.data as TableInfo).table_number} — ${menuData.establishment}`;
+      setMenu(menuData);
+    })();
+    return () => { alive = false; };
   }, [token]);
 
-  // Mesa ainda não aberta: confere de tempos em tempos e libera o cardápio assim que o garçom abrir
+  // Pelo QR da mesa: confere de tempos em tempos se a mesa foi aberta/fechada
   const waitingOpen = !!table && !table.has_open_comanda;
   const loaded = !!table;
   useEffect(() => {
@@ -55,11 +74,41 @@ export function PublicOrderPage({ token }: { token: string }) {
     return () => window.clearInterval(id);
   }, [loaded, waitingOpen, token]);
 
-  const canOrder = !!table && table.ordering_enabled !== false;
-  const canSeeAccount = !!table && table.account_enabled === true && !!table.code;
+  const accountOn = !!table && table.account_enabled === true;
+  const needsCode = !!table && table.has_open_comanda && accountOn && !unlocked;
+  const canOrder = !!table && table.ordering_enabled !== false && !needsCode;
+  const canSeeAccount = accountOn && !!unlocked;
   const activeTab = tab === 'conta' && canSeeAccount ? 'conta' : canOrder ? 'pedir' : canSeeAccount ? 'conta' : 'pedir';
-  const acc = useAccount(canSeeAccount ? table?.code ?? '' : '');
+  const acc = useAccount(canSeeAccount ? unlocked ?? '' : '');
 
+  // Conta encerrada: o código deixa de valer e volta a pedir um novo
+  const accPhase = acc.state.phase;
+  useEffect(() => {
+    if (accPhase === 'invalid' && unlocked) {
+      try { sessionStorage.removeItem(CODE_KEY + token); } catch { /* ok */ }
+      setUnlocked(null);
+    }
+  }, [accPhase, token, unlocked]);
+
+  async function unlock(entered: string) {
+    const value = normalizeCode(entered);
+    if (value.length !== CODE_LENGTH || gateBusy) return;
+    setGateBusy(true);
+    setGateError(null);
+    try {
+      const account = await fetchAccount(value);
+      if (!account) setGateError('Código inválido ou conta já encerrada. Confira os 6 números com o garçom.');
+      else if (account.order_token && account.order_token !== token) setGateError('Esse código é de outra mesa.');
+      else {
+        try { sessionStorage.setItem(CODE_KEY + token, value); } catch { /* ok */ }
+        setUnlocked(value);
+      }
+    } catch (e) {
+      setGateError(e instanceof Error ? e.message : 'Não foi possível conferir o código.');
+    } finally {
+      setGateBusy(false);
+    }
+  }
   const categories = useMemo(() => {
     if (!menu) return [];
     const q = query.trim().toLowerCase();
@@ -98,6 +147,7 @@ export function PublicOrderPage({ token }: { token: string }) {
     try { localStorage.setItem(NAME_KEY, name.trim()); } catch { /* ok */ }
     const { data, error: err } = await supabase.rpc('public_place_order', {
       p_token: token,
+      p_code: unlocked,
       p_customer_name: name.trim(),
       p_items: cart.map((l) => ({ product_id: l.product.id, variant: l.variant?.name ?? null, option: l.option, quantity: l.quantity, notes: l.notes })),
     });
@@ -133,7 +183,33 @@ export function PublicOrderPage({ token }: { token: string }) {
       </div>
     );
   }
-  const btn = 'rounded-xl border-2 px-3 py-2.5 text-sm font-semibold transition-colors';
+  if (needsCode) {
+    return (
+      <div className="min-h-screen bg-stone-100 text-zinc-900">
+        <header className="bg-zinc-950 text-white">
+          <div className="mx-auto max-w-2xl px-4 py-5 flex items-center gap-3">
+            <Logo size={48} />
+            <div>
+              <h1 className="text-xl font-bold leading-tight">{menu.establishment}</h1>
+              <p className="text-sm text-zinc-400">{table.label ?? `Mesa ${table.table_number}`}</p>
+            </div>
+          </div>
+        </header>
+        <main className="mx-auto max-w-2xl p-4">
+          <form onSubmit={(e) => { e.preventDefault(); void unlock(new FormData(e.currentTarget).get('code')?.toString() ?? ''); }} className="space-y-4 rounded-2xl bg-white p-6 shadow-sm ring-1 ring-zinc-200">
+            <h2 className="text-lg font-bold">Digite o código da sua mesa</h2>
+            <p className="text-sm text-zinc-600">O garçom informa o código de 6 números. Com ele você faz pedidos e acompanha a conta.</p>
+            {gateError && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm font-medium text-red-700 ring-1 ring-red-200">{gateError}</p>}
+            <input name="code" inputMode="numeric" pattern="[0-9]*" autoComplete="off" autoCorrect="off" spellCheck={false} maxLength={CODE_LENGTH} placeholder="000000" aria-label="Código da mesa"
+              className="h-16 w-full rounded-2xl border-2 border-zinc-300 bg-white px-4 text-center font-mono text-2xl font-black tracking-[0.5em] text-zinc-900 focus:border-orange-500 focus:outline-none" />
+            <button type="submit" disabled={gateBusy} className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-orange-600 text-lg font-bold text-white disabled:opacity-50">
+              {gateBusy && <Loader2 size={18} className="animate-spin" />} Entrar
+            </button>
+          </form>
+        </main>
+      </div>
+    );
+  }  const btn = 'rounded-xl border-2 px-3 py-2.5 text-sm font-semibold transition-colors';
   const on = 'border-orange-500 bg-orange-500/10 text-orange-700';
   const off = 'border-zinc-200 text-zinc-700 hover:border-orange-300';
 
@@ -144,7 +220,7 @@ export function PublicOrderPage({ token }: { token: string }) {
           <Logo size={48} />
           <div>
             <h1 className="text-xl font-bold leading-tight">{menu.establishment}</h1>
-            <p className="text-sm text-zinc-400">Mesa {table.table_number}{canOrder ? ' · faça seu pedido' : ''}</p>
+            <p className="text-sm text-zinc-400">{table.label ?? `Mesa ${table.table_number}`}{canOrder ? ' · faça seu pedido' : ''}</p>
           </div>
         </div>
       </header>
