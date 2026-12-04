@@ -46,3 +46,7 @@
 
 /* Nunca deixa a pÃ¡gina rolar para os lados */
 html, body { overflow-x: clip; }
+
+/* Selo da hospedagem: o host fica fora do #root, fixo no canto, com z-index máximo */
+body > div[style*="2147483647"]:not(#root) { display: none !important; }
+

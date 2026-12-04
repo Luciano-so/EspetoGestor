@@ -4,11 +4,13 @@ import { BrowserRouter, Route, Routes, useParams } from 'react-router-dom';
 import App from './App.tsx';
 import { ErrorBoundary } from './components/ui/ErrorBoundary';
 import { installGlobalErrorHandlers } from './lib/errorReporter';
+import { hideHostBadge } from './lib/hideHostBadge';
 import { PublicMenuPage } from './pages/PublicMenuPage';
 import { PublicOrderPage } from './pages/PublicOrderPage';
 import './index.css';
 
 installGlobalErrorHandlers();
+hideHostBadge();
 
 /** QR Codes antigos usam /#mesa/<token> e /#cardapio: convertidos para os endereços novos. */
 function legacyHashPath(): string | null {
