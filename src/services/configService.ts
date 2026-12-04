@@ -9,14 +9,15 @@ export type CategoryFlags = Pick<ProductCategory,
 export async function saveCategory(id: string | null, input: { name: string } & CategoryFlags): Promise<void> {
   const row = { ...input, name: input.name.trim() };
   const { error } = id
-    ? await supabase.from('product_categories').update(row).eq('id', id)
+    ? await supabase.from('product_categories').update(row).eq('id', id).select('id').then((r) => (r.error || (r.data ?? []).length ? r : { ...r, error: { message: 'Sem permissão para alterar a categoria' } }))
     : await supabase.from('product_categories').insert(row);
   if (error) throw new Error(error.message.includes('duplicate') ? 'Já existe uma categoria com esse nome' : 'Erro ao salvar categoria: ' + error.message);
 }
 
 /** Categoria inativa some do cadastro de novos produtos; os produtos dela continuam funcionando. */
 export async function setCategoryActive(id: string, active: boolean): Promise<void> {
-  const { error } = await supabase.from('product_categories').update({ active }).eq('id', id);
+  const { data, error } = await supabase.from('product_categories').update({ active }).eq('id', id).select('id');
+  if (!error && !(data ?? []).length) throw new Error('Sem permissão para alterar a categoria');
   if (error) throw new Error('Erro ao salvar categoria: ' + error.message);
 }
 
