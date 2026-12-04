@@ -7,7 +7,7 @@ import { CustomerPicker } from '../customers/CustomerPicker';
 import { useSettings } from '../../context/SettingsContext';
 import type { Comanda, Customer, Product, TableWithState } from '../../lib/types';
 import {
-  cancelComanda, comandaLabel, linkComandaCustomer, mergeComandas, moveComanda, redeemLoyaltyReward, updateComandaNotes,
+  cancelBlockers, cancelComanda, comandaLabel, linkComandaCustomer, mergeComandas, moveComanda, redeemLoyaltyReward, updateComandaNotes,
 } from '../../services/comandaService';
 import type { DialogCallbacks } from './dialogTypes';
 
@@ -123,6 +123,26 @@ export function NotesModal({ comanda, onDone, onError, onClose }: DialogCallback
 /** Cancelamento da comanda inteira (exige justificativa). */
 export function CancelComandaModal({ comanda, onDone, onError, onClose }: DialogCallbacks & { comanda: Comanda }) {
   const [reason, setReason] = useState('');
+  const blockers = cancelBlockers(comanda.comanda_items ?? []);
+  if (blockers.length > 0) {
+    return (
+      <Modal open onClose={onClose} title="Cancelar comanda">
+        <div className="space-y-4">
+          <div role="alert" className="rounded-lg bg-red-50 border border-red-200 text-red-800 dark:bg-red-500/10 dark:border-red-500/30 dark:text-red-300 px-3 py-2.5 text-sm space-y-2">
+            <p className="font-semibold">Esta comanda não pode ser cancelada.</p>
+            <p>Há itens que já foram para a produção ou já foram entregues:</p>
+            <ul className="list-disc pl-5">
+              {blockers.map((i) => (
+                <li key={i.id}>{i.quantity}× {i.product_name} <span className="opacity-80">({Number(i.delivered_quantity ?? 0) > 0 ? 'entregue' : 'na produção'})</span></li>
+              ))}
+            </ul>
+            <p>Cancele os itens um a um (a esteira é avisada) ou feche a conta normalmente.</p>
+          </div>
+          <div className="flex justify-end"><Button variant="outline" onClick={onClose}>Entendi</Button></div>
+        </div>
+      </Modal>
+    );
+  }
   return (
     <Modal open onClose={onClose} title="Cancelar comanda">
       <div className="space-y-4">

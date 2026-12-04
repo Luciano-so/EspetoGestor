@@ -15,7 +15,7 @@ type SaleType = Exclude<OrderType, 'table'>;
 export function OpenTableModal({ table, onClose, onOpened, onError }: {
   table: TableWithState;
   onClose: () => void;
-  onOpened: (message: string) => void;
+  onOpened: (message: string, comanda: Comanda) => void;
   onError: (message: string) => void;
 }) {
   const { user } = useAuth();
@@ -28,8 +28,8 @@ export function OpenTableModal({ table, onClose, onOpened, onError }: {
     if (!user) return;
     setBusy(true);
     try {
-      await openComanda({ tableId: table.id, customerName: customer?.name ?? name, customerId: customer?.id, customerPhone: customer?.phone, notes, userId: user.id });
-      onOpened(`Comanda aberta na Mesa ${table.number}`);
+      const opened = await openComanda({ tableId: table.id, customerName: customer?.name ?? name, customerId: customer?.id, customerPhone: customer?.phone, notes, userId: user.id });
+      onOpened(`Comanda aberta na Mesa ${table.number}`, opened);
     } catch (err) {
       onError(err instanceof Error ? err.message : 'Erro ao abrir comanda');
     } finally {

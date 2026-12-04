@@ -159,6 +159,12 @@ export async function reopenComanda(comandaId: string): Promise<void> {
   if (error) throw new Error('Erro ao reabrir comanda: ' + error.message);
 }
 
+/** Itens que impedem o cancelamento da comanda: já foram para a produção (esteiras) ou já foram entregues. */
+const PRODUCTION_STATUSES = ['waiting_production', 'in_production', 'waiting_kitchen', 'waiting_grill', 'ready', 'delivered'];
+export function cancelBlockers(items: ComandaItem[]): ComandaItem[] {
+  return items.filter((i) => PRODUCTION_STATUSES.includes(i.prep_status ?? '') || Number(i.delivered_quantity ?? 0) > 0);
+}
+
 export async function cancelComanda(comandaId: string, reason: string): Promise<void> {
   if (!reason.trim()) throw new Error('A justificativa de cancelamento é obrigatória');
   const { error } = await supabase

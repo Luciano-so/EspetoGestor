@@ -78,7 +78,7 @@ export function ComandasPage() {
 
       {openTable && (
         <OpenTableModal table={openTable} onClose={() => setOpenTable(null)} onError={(m) => notify('error', m)}
-          onOpened={(m) => { setOpenTable(null); notify('success', m); void reload(); }} />
+          onOpened={async (m, c) => { setOpenTable(null); notify('success', m); await reload(); setDetailId(c.id); }} />
       )}
       {newSale && (
         <NewSaleModal initialType={newSale} onClose={() => setNewSale(null)} onError={(m) => notify('error', m)}
