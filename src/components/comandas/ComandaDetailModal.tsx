@@ -47,7 +47,7 @@ export function ComandaDetailModal({ comanda, products, tables, openComandas, on
   const bill = useMemo(() => computeBill(comanda, items), [comanda, items]);
   const label = comandaLabel(comanda);
 
-  const [tab, setTab] = useState<OrderTab>(drafts.length > 0 || orders.length === 0 ? 'new' : 'sent');
+  const [tab, setTab] = useState<OrderTab>(isOpen || drafts.length > 0 || orders.length === 0 ? 'new' : 'sent');
   const [dialog, setDialog] = useState<Dialog>(null);
   const sellable = useMemo(() => products.filter((p) => p.sellable !== false), [products]);
 

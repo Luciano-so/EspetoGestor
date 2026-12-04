@@ -100,7 +100,7 @@ export function SidesPage() {
               const noStock = !!sp && sp.track_stock && Number(sp.current_stock) <= 0;
               return (
                 <li key={s.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
-                  <div className="min-w-0 flex-1">
+                  <div className="min-w-0 basis-full sm:basis-0 sm:flex-1">
                     {editId === s.id ? (
                       <div className="flex gap-1.5">
                         <input autoFocus value={editName} onChange={(e) => setEditName(e.target.value)} maxLength={60} className={`${inputCls} py-1 flex-1`}
@@ -116,7 +116,7 @@ export function SidesPage() {
                     </p>
                   </div>
                   <select value={s.stock_product_id ?? ''} onChange={(e) => void run(() => updateSide(s.id, { stock_product_id: e.target.value || null }))}
-                    className={`${inputCls} py-1 text-xs w-44`} aria-label="Produto de estoque">
+                    className={`${inputCls} py-2 text-xs min-w-0 flex-1 sm:flex-none sm:w-44`} aria-label="Produto de estoque">
                     <option value="">Sem controle de estoque</option>
                     {stockProducts.map((p) => <option key={p.id} value={p.id}>Estoque: {p.name}</option>)}
                   </select>
