@@ -33,7 +33,7 @@ jobs:
       - uses: supabase/setup-cli@v1
         if: steps.secrets.outputs.ok == 'true'
         with:
-          version: latest
+          version: 3.5.0
 
       - name: Vincular projeto
         if: steps.secrets.outputs.ok == 'true'
@@ -42,9 +42,9 @@ jobs:
       - name: Aplicar migrations
         if: steps.secrets.outputs.ok == 'true'
         run: |
-          supabase migration list
-          supabase db push --include-all
+          supabase migration list --remote
+          supabase db push --remote --include-all
 
       - name: Publicar Edge Functions
         if: steps.secrets.outputs.ok == 'true'
-        run: supabase functions deploy --project-ref "$SUPABASE_PROJECT_ID"
+        run: supabase functions deploy
