@@ -73,3 +73,22 @@ export function customRange(dateFrom: string, dateTo: string): { from: string; t
     to: new Date(dateTo + 'T23:59:59').toISOString(),
   };
 }
+
+export interface RankingRow { name: string; quantity: number; total: number; comandas: number }
+
+/** Itens mais pedidos no período (do mais para o menos vendido). */
+export async function buildRanking(from: string, to: string): Promise<RankingRow[]> {
+  const { data, error } = await supabase.rpc('report_ranking', { p_from: from, p_to: to });
+  if (error) throw new Error('Erro ao gerar o ranking: ' + error.message);
+  return ((data ?? []) as RankingRow[]).map((r) => ({ name: r.name, quantity: Number(r.quantity), total: Number(r.total), comandas: Number(r.comandas) }));
+}
+
+export interface StaffComanda { id: string; label: string; customer: string | null; opened_at: string; sold_at: string; total: number }
+export interface StaffRow { id: string; name: string; comandas: number; total: number; orders: number; list: StaffComanda[] }
+
+/** Mesas e pedidos de cada pessoa da equipe no período. */
+export async function buildStaffReport(from: string, to: string): Promise<StaffRow[]> {
+  const { data, error } = await supabase.rpc('report_staff', { p_from: from, p_to: to });
+  if (error) throw new Error('Erro ao gerar o relatório de atendimento: ' + error.message);
+  return ((data ?? []) as StaffRow[]).map((r) => ({ ...r, comandas: Number(r.comandas), total: Number(r.total), orders: Number(r.orders), list: r.list ?? [] }));
+}

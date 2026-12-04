@@ -3,18 +3,20 @@ import { Loader2 } from 'lucide-react';
 import { CashReportView, StockReportView } from '../components/reports/CashAndStockViews';
 import { PERIODS, type PeriodKey } from '../components/reports/periods';
 import { ReportFilters } from '../components/reports/ReportFilters';
+import { RankingView } from '../components/reports/RankingView';
 import { SalesReportView } from '../components/reports/SalesReportView';
+import { StaffView } from '../components/reports/StaffView';
 import { Tabs } from '../components/ui/Tabs';
 import { Toast, type ToastState } from '../components/ui/Toast';
 import { formatDateTime, todayLocalDate } from '../lib/format';
 import type { CashSession } from '../lib/types';
 import {
-  buildSalesReport, customRange, defaultRange, listCashReport, listStockReport,
-  type SalesReport, type StockReportRow,
+  buildRanking, buildSalesReport, buildStaffReport, customRange, defaultRange, listCashReport, listStockReport,
+  type RankingRow, type SalesReport, type StaffRow, type StockReportRow,
 } from '../services/reportService';
 
-type ReportTab = 'sales' | 'cash' | 'stock';
-const TAB_TITLES: Record<ReportTab, string> = { sales: 'vendas', cash: 'caixa', stock: 'estoque' };
+type ReportTab = 'sales' | 'ranking' | 'staff' | 'cash' | 'stock';
+const TAB_TITLES: Record<ReportTab, string> = { sales: 'vendas', ranking: 'itens mais pedidos', staff: 'atendimento por pessoa', cash: 'caixa', stock: 'estoque' };
 
 /** Relatórios de vendas, caixa e estoque. As somas vêm prontas do banco. */
 export function ReportsPage() {
@@ -26,6 +28,8 @@ export function ReportsPage() {
   const [toast, setToast] = useState<ToastState | null>(null);
 
   const [sales, setSales] = useState<SalesReport | null>(null);
+  const [ranking, setRanking] = useState<RankingRow[] | null>(null);
+  const [staff, setStaff] = useState<StaffRow[] | null>(null);
   const [cash, setCash] = useState<CashSession[] | null>(null);
   const [stock, setStock] = useState<StockReportRow[] | null>(null);
 
@@ -34,6 +38,8 @@ export function ReportsPage() {
     try {
       const { from, to } = period === 'custom' ? customRange(dateFrom, dateTo) : defaultRange(period);
       if (tab === 'sales') setSales(await buildSalesReport(from, to));
+      else if (tab === 'ranking') setRanking(await buildRanking(from, to));
+      else if (tab === 'staff') setStaff(await buildStaffReport(from, to));
       else if (tab === 'cash') setCash(await listCashReport(from, to));
       else setStock(await listStockReport());
     } catch (err) {
@@ -51,7 +57,7 @@ export function ReportsPage() {
       {toast && <Toast toast={toast} onClose={() => setToast(null)} />}
 
       <div className="no-print space-y-4">
-        <Tabs label="Relatórios" value={tab} onChange={setTab} tabs={[{ key: 'sales', label: 'Vendas' }, { key: 'cash', label: 'Caixa' }, { key: 'stock', label: 'Estoque' }]} />
+        <Tabs label="Relatórios" value={tab} onChange={setTab} tabs={[{ key: 'sales', label: 'Vendas' }, { key: 'ranking', label: 'Mais pedidos' }, { key: 'staff', label: 'Atendimento' }, { key: 'cash', label: 'Caixa' }, { key: 'stock', label: 'Estoque' }]} />
         <ReportFilters period={period} onPeriod={setPeriod} dateFrom={dateFrom} dateTo={dateTo} onDateFrom={setDateFrom} onDateTo={setDateTo}
           showPeriod={tab !== 'stock'} loading={loading} onGenerate={() => void generate()} />
       </div>
@@ -66,6 +72,8 @@ export function ReportsPage() {
         {loading ? (
           <div className="flex items-center justify-center py-16 text-zinc-500 dark:text-zinc-400"><Loader2 className="animate-spin mr-2" size={20} /> Gerando…</div>
         ) : tab === 'sales' ? (sales ? <SalesReportView report={sales} /> : empty)
+          : tab === 'ranking' ? (ranking ? <RankingView rows={ranking} /> : empty)
+          : tab === 'staff' ? (staff ? <StaffView rows={staff} /> : empty)
           : tab === 'cash' ? (cash ? <CashReportView sessions={cash} /> : empty)
           : (stock ? <StockReportView rows={stock} /> : empty)}
       </section>
