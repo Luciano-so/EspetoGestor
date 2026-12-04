@@ -1,3 +1,4 @@
+import { sidesText } from '../lib/sides';
 import { useEffect, useMemo, useState } from 'react';
 import {
   Loader2, Search, ScrollText, DoorOpen, Plus, Minus, Pencil, StickyNote, Clock, RotateCcw,
@@ -238,6 +239,7 @@ export function ComandaHistoryPage() {
                             {i.product_name}
                             {i.option_label && <span className="ml-1.5 text-xs font-semibold text-orange-600 dark:text-orange-400">{i.option_label}</span>}
                           </p>
+                          {i.sides && i.sides.length > 0 && <p className="text-xs text-zinc-600 dark:text-zinc-300">Acompanhamentos: {sidesText(i.sides)}</p>}
                           <p className="text-xs text-zinc-500">
                             {formatCurrency(i.unit_price)} un. · {formatTime(i.created_at)}
                             {i.notes && <> · obs.: {i.notes}</>}

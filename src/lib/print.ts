@@ -1,3 +1,5 @@
+import type { ItemSide } from './types';
+import { sidesChanges } from './sides';
 import { formatCurrency } from './format';
 import type { Bill } from '../services/comandaService';
 import { PAYMENT_METHOD_LABELS, type PaymentMethod } from './types';
@@ -64,6 +66,7 @@ export interface PrintItem {
   total?: number;
   notes?: string | null;
   option_label?: string | null;
+  sides?: ItemSide[] | null;
   is_courtesy?: boolean;
 }
 
@@ -72,6 +75,7 @@ export function printProductionTicket(input: { label: string; orderNumber?: numb
   const rows = input.items.map((i) => `
     <tr class="big"><td class="q">${esc(i.quantity)}x</td><td>${esc(i.product_name)}</td></tr>
     ${i.option_label ? `<tr><td></td><td class="note">» ${esc(i.option_label)}</td></tr>` : ''}
+    ${sidesChanges(i.sides).map((c) => `<tr><td></td><td class="note"><b>${esc(c)}</b></td></tr>`).join('')}
     ${i.notes ? `<tr><td></td><td class="note">OBS: ${esc(i.notes)}</td></tr>` : ''}`).join('');
   printHtml('Pedido', `
     <h2>${esc(input.label)}</h2>

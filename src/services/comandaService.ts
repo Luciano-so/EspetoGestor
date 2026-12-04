@@ -1,5 +1,6 @@
 import { supabase } from '../lib/supabase';
-import type { Comanda, ComandaEvent, ComandaItem, OrderType, Product, SalePayment, TableWithState } from '../lib/types';
+import type { Comanda, ComandaEvent, ComandaItem, ItemSide, OrderType, Product, SalePayment, TableWithState } from '../lib/types';
+import { sidesExtraPrice } from '../lib/sides';
 
 const BOARD_SELECT = '*, comanda_items(*), comanda_orders(*), customers(id, name, phone, loyalty_stamps)';
 
@@ -101,11 +102,12 @@ export async function addComandaItem(
   comandaId: string,
   product: Product,
   quantity: number,
-  extra: { option_label?: string | null; notes?: string | null; variant?: { name: string; price: number } | null } = {},
+  extra: { option_label?: string | null; notes?: string | null; variant?: { name: string; price: number } | null; sides?: ItemSide[] | null } = {},
 ): Promise<void> {
   if (quantity <= 0) throw new Error('Quantidade deve ser maior que zero');
   const variant = extra.variant ?? null;
-  const unitPrice = variant ? variant.price : product.sale_price;
+  const sides = extra.sides && extra.sides.length > 0 ? extra.sides : null;
+  const unitPrice = +((variant ? variant.price : product.sale_price) + sidesExtraPrice(sides)).toFixed(2);
   const { error } = await supabase.from('comanda_items').insert({
     comanda_id: comandaId,
     product_id: product.id,
@@ -116,6 +118,7 @@ export async function addComandaItem(
     variant_label: variant?.name ?? null,
     option_label: extra.option_label || null,
     notes: extra.notes?.trim() || null,
+    sides,
   });
   if (error) throw new Error('Erro ao adicionar item: ' + error.message);
 }

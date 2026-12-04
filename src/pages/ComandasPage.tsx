@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Plus, Minus, Trash2, X, Loader2, Clock, User, StickyNote, Ban, CheckCircle2, Split,
   Banknote, QrCode, CreditCard, Wallet, Users, Search, Receipt, Pencil, Send, Lock, Undo2, AlertTriangle,
@@ -9,7 +9,9 @@ import { supabase } from '../lib/supabase';
 import { CustomerPicker, formatPhone } from '../components/customers/CustomerPicker';
 import { printPreBill, printProductionTicket, printReceipt, printTableQrCodes, getAutoPrintTicket, setAutoPrintTicket } from '../lib/print';
 import { DEFAULT_LOYALTY } from '../services/customerService';
-import type { Customer, LoyaltyConfig, OrderType } from '../lib/types';
+import type { Customer, ItemSide, LoyaltyConfig, OrderType } from '../lib/types';
+import { SidesPicker, SidesSummary } from '../components/comandas/SidesPicker';
+import { sidesExtraPrice } from '../lib/sides';
 import { CancelItemModal, type CancelTarget } from '../components/production/CancelItemModal';
 import { Button } from '../components/ui/Button';
 import { Input, Textarea } from '../components/ui/Input';
@@ -346,10 +348,13 @@ export function ComandasPage() {
   const [pickerOption, setPickerOption] = useState<string | null>(null);
   const [pickerVariant, setPickerVariant] = useState<{ name: string; price: number } | null>(null);
   const [pickerNote, setPickerNote] = useState('');
+  const [pickerSides, setPickerSides] = useState<{ sides: ItemSide[] | null; valid: boolean }>({ sides: null, valid: true });
+  const onSidesChange = useCallback((sides: ItemSide[] | null, valid: boolean) => setPickerSides({ sides, valid }), []);
 
   function quickAdd(product: Product) {
-    if ((product.product_options?.length ?? 0) > 0 || (product.product_variants?.length ?? 0) > 0) {
+    if ((product.product_options?.length ?? 0) > 0 || (product.product_variants?.length ?? 0) > 0 || (product.product_sides?.length ?? 0) > 0) {
       setPicker(product);
+      setPickerSides({ sides: null, valid: true });
       setPickerOption(null);
       setPickerVariant(null);
       setItemQty('1');
@@ -359,7 +364,7 @@ export function ComandasPage() {
     void launchItem(product);
   }
 
-  async function launchItem(product: Product, extra: { option_label?: string | null; notes?: string | null; variant?: { name: string; price: number } | null } = {}) {
+  async function launchItem(product: Product, extra: { option_label?: string | null; notes?: string | null; variant?: { name: string; price: number } | null; sides?: ItemSide[] | null } = {}) {
     if (!detailComanda) return;
     const qty = parseFloat(itemQty.replace(',', '.'));
     if (isNaN(qty) || qty <= 0) return setToast({ type: 'error', message: 'Quantidade inválida' });
@@ -971,6 +976,9 @@ export function ComandasPage() {
                             {i.option_label && (
                               <span className="whitespace-nowrap rounded-md bg-orange-500/15 px-1.5 py-0.5 text-[11px] font-semibold text-orange-600 dark:text-orange-400">{i.option_label}</span>
                             )}
+                            {i.sides && i.sides.some((s) => s.action !== 'keep') && (
+                              <span className="basis-full"><SidesSummary sides={i.sides} compact /></span>
+                            )}
                             {!cancelled && Number(i.cancelled_quantity ?? 0) > 0 && (
                               <span className="whitespace-nowrap rounded-full bg-red-100 text-red-700 dark:bg-red-500/15 dark:text-red-400 px-2 py-0.5 text-[11px] font-semibold">{i.cancelled_quantity} cancelado(s)</span>
                             )}
@@ -1416,13 +1424,14 @@ export function ComandasPage() {
               </div>
             </div>
             )}
+            <SidesPicker product={picker} products={products} quantity={Math.max(1, Math.floor(parseFloat(itemQty.replace(',', '.')) || 1))} onChange={onSidesChange} />
             <Input label="Observação (opcional)" value={pickerNote} onChange={(e) => setPickerNote(e.target.value)}
               placeholder="Ex.: sem sal" maxLength={120} />
             <div>
               <p className="text-sm font-medium text-zinc-700 dark:text-zinc-300 mb-2">Quantidade</p>
               {(() => {
                 const qty = Math.max(1, Math.floor(parseFloat(itemQty.replace(',', '.')) || 1));
-                const unit = pickerVariant?.price ?? picker.sale_price;
+                const unit = (pickerVariant?.price ?? picker.sale_price) + sidesExtraPrice(pickerSides.sides);
                 return (
                   <div className="flex items-center gap-3">
                     <div className="flex items-center rounded-xl border-2 border-zinc-200 dark:border-zinc-700">
@@ -1452,10 +1461,11 @@ export function ComandasPage() {
               <div className="flex gap-2">
                 <Button variant="secondary" onClick={() => setPicker(null)}>Cancelar</Button>
                 <Button
-                  onClick={() => launchItem(picker, { option_label: pickerOption, notes: pickerNote, variant: pickerVariant })}
+                  onClick={() => launchItem(picker, { option_label: pickerOption, notes: pickerNote, variant: pickerVariant, sides: pickerSides.sides })}
                   disabled={
                     ((picker.product_options?.length ?? 0) > 0 && !pickerOption) ||
                     ((picker.product_variants?.length ?? 0) > 0 && !pickerVariant) ||
+                    !pickerSides.valid ||
                     addingId !== null
                   }
                 >

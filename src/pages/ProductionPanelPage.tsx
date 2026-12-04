@@ -1,3 +1,4 @@
+import { SidesSummary } from '../components/comandas/SidesPicker';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Flame, ChefHat, Loader2, Play, Check, Undo2, StickyNote, Clock, AlertTriangle, Truck, Ban, Timer, XCircle } from 'lucide-react';
 import { CancelItemModal, type CancelTarget } from '../components/production/CancelItemModal';
@@ -244,6 +245,11 @@ function StageCard({ stage, sector, now, busy, onMove, onCancel }: {
         {variant && <span className="rounded bg-orange-600 px-1.5 text-[11px] font-bold text-white">{variant}</span>}
         {item.option_label && <span className="rounded bg-zinc-100 dark:bg-zinc-800 px-1.5 text-[11px] font-semibold text-zinc-700 dark:text-zinc-200">{item.option_label}</span>}
       </div>
+      {item.sides && item.sides.length > 0 && (stage.sector === 'kitchen' || item.sides.some((s) => s.action !== 'keep')) && (
+        <div className="mt-1 rounded-md bg-zinc-50 dark:bg-zinc-800/60 px-2 py-1 text-xs">
+          <SidesSummary sides={item.sides} compact={stage.sector !== 'kitchen'} />
+        </div>
+      )}
 
       {(timer.started || timer.est) && (
         <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] tabular-nums">

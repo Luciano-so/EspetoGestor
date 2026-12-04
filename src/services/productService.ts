@@ -1,5 +1,5 @@
 import { supabase } from '../lib/supabase';
-import type { Product, ProductCategory, ProductOption, ProductVariant, StockMovement, StockMovementType } from '../lib/types';
+import type { Product, ProductCategory, ProductOption, ProductSide, ProductVariant, StockMovement, StockMovementType } from '../lib/types';
 
 export async function listProducts(includeInactive = true): Promise<Product[]> {
   let query = supabase
@@ -12,10 +12,13 @@ export async function listProducts(includeInactive = true): Promise<Product[]> {
   const products = (data ?? []) as Product[];
 
   // Opções e variações são carregadas à parte: se as tabelas ainda não existirem, os produtos continuam funcionando.
-  const [optRes, varRes] = await Promise.all([
+  const [optRes, varRes, sideRes] = await Promise.all([
     supabase.from('product_options').select('id, product_id, label, sort_order').order('sort_order'),
     supabase.from('product_variants').select('id, product_id, name, price, sort_order, prep_flow, description, prep_minutes_grill, prep_minutes_kitchen').order('sort_order'),
+    supabase.from('product_sides').select('*').order('sort_order'),
   ]);
+  if (sideRes.error) console.warn('Acompanhamentos indisponíveis:', sideRes.error.message);
+  const sidesBy = groupBy(((sideRes.data ?? []) as ProductSide[]).map((s) => ({ ...s, swap_price: Number(s.swap_price), extra_price: Number(s.extra_price) })));
   if (optRes.error) console.warn('Opções de produto indisponíveis:', optRes.error.message);
   if (varRes.error) console.warn('Variações de produto indisponíveis:', varRes.error.message);
   const optionsBy = groupBy((optRes.data ?? []) as ProductOption[]);
@@ -24,6 +27,7 @@ export async function listProducts(includeInactive = true): Promise<Product[]> {
     ...p,
     product_options: optionsBy.get(p.id) ?? [],
     product_variants: variantsBy.get(p.id) ?? [],
+    product_sides: sidesBy.get(p.id) ?? [],
   }));
 }
 
@@ -110,6 +114,18 @@ export async function setProductVariants(
     .from('product_variants')
     .insert(variants.map((v, i) => ({ product_id: productId, name: v.name, price: v.price, prep_flow: v.prep_flow, description: v.description, prep_minutes_grill: v.prep_minutes_grill ?? null, prep_minutes_kitchen: v.prep_minutes_kitchen ?? null, sort_order: i })));
   if (error) throw new Error('Erro ao salvar variações: ' + error.message);
+}
+
+export type ProductSideInput = Omit<ProductSide, 'id' | 'product_id' | 'sort_order'>;
+
+/** Substitui os acompanhamentos do produto (itens já lançados guardam a própria cópia e não mudam). */
+export async function setProductSides(productId: string, sides: ProductSideInput[]): Promise<void> {
+  const { error: delError } = await supabase.from('product_sides').delete().eq('product_id', productId);
+  if (delError) throw new Error('Erro ao salvar acompanhamentos: ' + delError.message);
+  if (sides.length === 0) return;
+  const { error } = await supabase.from('product_sides')
+    .insert(sides.map((s, i) => ({ ...s, product_id: productId, sort_order: i })));
+  if (error) throw new Error('Erro ao salvar acompanhamentos: ' + error.message);
 }
 
 export async function softDeleteProduct(id: string): Promise<void> {

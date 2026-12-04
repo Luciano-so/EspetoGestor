@@ -1,3 +1,5 @@
+import { SidesSummary } from '../components/comandas/SidesPicker';
+import { hasSideChanges, sidesChanges } from '../lib/sides';
 import { useCallback, useEffect, useState } from 'react';
 import { Truck, Loader2, HandPlatter, StickyNote, Clock, History, XCircle, Minus, Plus } from 'lucide-react';
 import { CancelItemModal, type CancelTarget } from '../components/production/CancelItemModal';
@@ -122,6 +124,7 @@ export function DeliveryPage() {
                       {item.variant_label && <span className="rounded-md bg-orange-600 px-2 py-0.5 text-sm font-bold text-white">{item.variant_label}</span>}
                       {item.option_label && <span className="rounded-md bg-zinc-100 dark:bg-zinc-800 px-2 py-0.5 text-sm font-semibold text-zinc-700 dark:text-zinc-200">{item.option_label}</span>}
                     </div>
+                    {item.sides && item.sides.length > 0 && <div className="mt-1 text-sm"><SidesSummary sides={item.sides} compact /></div>}
                   </div>
                 </div>
                 {item.notes && (
@@ -191,7 +194,7 @@ function DeliveredTable({ items }: { items: ProductionItem[] }) {
             return (
               <tr key={i.id}>
                 <td className="px-4 py-2.5 font-semibold">{i.comandas?.label ?? `Mesa ${i.comandas?.dining_tables?.number ?? '?'}`}</td>
-                <td className="px-4 py-2.5">{fmtQty(i.quantity)}× {i.product_name}{i.option_label && <span className="text-zinc-500"> — {i.option_label}</span>}</td>
+                <td className="px-4 py-2.5">{fmtQty(i.quantity)}× {i.product_name}{i.option_label && <span className="text-zinc-500"> — {i.option_label}</span>}{hasSideChanges(i.sides) && <span className="text-zinc-500"> — {sidesChanges(i.sides).join(', ')}</span>}</td>
                 <td className="px-4 py-2.5 tabular-nums">{formatTime(i.created_at)}</td>
                 <td className="px-4 py-2.5 tabular-nums hidden sm:table-cell">{formatTime(i.ready_at)}</td>
                 <td className="px-4 py-2.5 tabular-nums">{formatTime(i.delivered_at)}</td>

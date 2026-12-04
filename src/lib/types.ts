@@ -27,6 +27,8 @@ export interface Product {
   min_stock: number;
   product_options?: ProductOption[];
   product_variants?: ProductVariant[];
+  product_sides?: ProductSide[];
+  allow_extra_sides?: boolean;
   prep_sector: PrepSector;
   prep_flow: PrepFlow;
   description?: string | null;
@@ -145,6 +147,7 @@ export interface ComandaItem {
   origin?: string;
   loyalty_reward?: boolean;
   item_description?: string | null;
+  sides?: ItemSide[] | null;
   order_id?: string | null;
   sent_at?: string | null;
   preparing_at?: string | null;
@@ -164,6 +167,34 @@ export interface ProductVariant {
   prep_minutes_grill?: number | null;
   prep_minutes_kitchen?: number | null;
   sort_order: number;
+}
+
+/** Acompanhamento configurado no produto (padrão ou opção de troca/extra). */
+export interface ProductSide {
+  id: string;
+  product_id: string;
+  name: string;
+  is_default: boolean;
+  can_remove: boolean;
+  can_swap: boolean;
+  as_substitute: boolean;
+  as_extra: boolean;
+  swap_price: number;
+  extra_price: number;
+  stock_product_id: string | null;
+  available: boolean;
+  sort_order: number;
+}
+
+/** Cópia da composição escolhida, gravada no item da comanda. */
+export type ItemSideAction = 'keep' | 'swap' | 'remove' | 'extra';
+export interface ItemSide {
+  name: string;
+  action: ItemSideAction;
+  /** Para 'swap': acompanhamento original substituído. */
+  from?: string | null;
+  price: number;
+  stock_product_id?: string | null;
 }
 
 export interface ProductOption {

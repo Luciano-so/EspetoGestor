@@ -6,8 +6,9 @@ import { Modal } from '../components/ui/Modal';
 import { formatCurrency } from '../lib/format';
 import { BulkVariantsModal } from '../components/products/BulkVariantsModal';
 import { StockModal } from '../components/products/StockModal';
+import { ProductSidesEditor, type SideDraft } from '../components/products/ProductSidesEditor';
 import {
-  registerStockMovement, listProducts, listCategories, createProduct, updateProduct, softDeleteProduct, createCategory, setProductOptions, setProductVariants,
+  registerStockMovement, listProducts, listCategories, createProduct, updateProduct, softDeleteProduct, createCategory, setProductOptions, setProductVariants, setProductSides,
 } from '../services/productService';
 import { PREP_FLOW_LABELS, PREP_SECTOR_LABELS, type PrepFlow, type PrepSector, type Product, type ProductCategory } from '../lib/types';
 
@@ -30,6 +31,8 @@ interface FormState {
   variants: { name: string; price: string; prep_flow: PrepFlow | ''; description: string; min_grill: string; min_kitchen: string }[];
   min_grill: string;
   min_kitchen: string;
+  sides: SideDraft[];
+  allow_extra_sides: boolean;
   description: string;
   prep_sector: PrepSector | '';
   prep_flow: PrepFlow;
@@ -43,7 +46,7 @@ const OPTION_PRESETS: { name: string; options: string[] }[] = [
 
 const emptyForm: FormState = {
   name: '', category_id: '', unit: 'un', sale_price: '', cost_price: '',
-  current_stock: '0', min_stock: '0', track_stock: true, active: true, sellable: true, show_on_menu: true, lock_after_production: false, options: [], variants: [], prep_sector: '', prep_flow: 'none', description: '', min_grill: '', min_kitchen: '',
+  current_stock: '0', min_stock: '0', track_stock: true, active: true, sellable: true, show_on_menu: true, lock_after_production: false, options: [], variants: [], prep_sector: '', prep_flow: 'none', description: '', min_grill: '', min_kitchen: '', sides: [], allow_extra_sides: false,
 };
 
 const VARIANT_PRESET = ['Avulso', 'Simples', 'Completo'];
@@ -128,6 +131,8 @@ export function ProductsPage() {
       variants: (p.product_variants ?? []).map((v) => ({ name: v.name, price: String(v.price), prep_flow: v.prep_flow ?? '', description: v.description ?? '', min_grill: v.prep_minutes_grill ? String(v.prep_minutes_grill) : '', min_kitchen: v.prep_minutes_kitchen ? String(v.prep_minutes_kitchen) : '' })),
       min_grill: p.prep_minutes_grill ? String(p.prep_minutes_grill) : '',
       min_kitchen: p.prep_minutes_kitchen ? String(p.prep_minutes_kitchen) : '',
+      sides: (p.product_sides ?? []).map((s) => ({ name: s.name, is_default: s.is_default, can_remove: s.can_remove, can_swap: s.can_swap, as_substitute: s.as_substitute, as_extra: s.as_extra, swap_price: s.swap_price ? String(s.swap_price) : '', extra_price: s.extra_price ? String(s.extra_price) : '', stock_product_id: s.stock_product_id ?? '', available: s.available })),
+      allow_extra_sides: p.allow_extra_sides ?? false,
       description: p.description ?? '',
       prep_sector: p.prep_sector ?? '',
       prep_flow: p.prep_flow ?? 'none',
@@ -174,7 +179,18 @@ export function ProductsPage() {
     const stock = parseFloat(form.current_stock.replace(',', '.')) || 0;
     const minStock = parseFloat(form.min_stock.replace(',', '.')) || 0;
 
+    const sides = form.sides.map((s) => ({ ...s, name: s.name.trim() })).filter((s) => s.name);
+    if (new Set(sides.map((s) => s.name.toLowerCase())).size !== sides.length) return setError('Há acompanhamentos com o mesmo nome');
+    const money = (v: string) => Math.max(0, parseMoney(v) || 0);
+    const sidesInput = sides.map((s) => ({
+      name: s.name, is_default: s.is_default, can_remove: s.is_default && s.can_remove, can_swap: s.is_default && s.can_swap,
+      as_substitute: !s.is_default && s.as_substitute, as_extra: s.as_extra,
+      swap_price: !s.is_default && s.as_substitute ? money(s.swap_price) : 0, extra_price: s.as_extra ? money(s.extra_price) : 0,
+      stock_product_id: s.stock_product_id || null, available: s.available,
+    }));
+
     const payload = {
+      allow_extra_sides: form.allow_extra_sides,
       name,
       category_id: form.category_id || null,
       unit: form.unit,
@@ -216,6 +232,9 @@ export function ProductsPage() {
       if (variants.map((v) => `${v.name}:${v.price}:${v.prep_flow ?? ''}:${v.description ?? ''}:${v.prep_minutes_grill ?? ''}:${v.prep_minutes_kitchen ?? ''}`).join('|') !== beforeVariants) {
         await setProductVariants(productId, variants);
       }
+      const sideKey = (x: unknown[]) => JSON.stringify(x);
+      const beforeSides = (editing?.product_sides ?? []).map((s) => ({ name: s.name, is_default: s.is_default, can_remove: s.can_remove, can_swap: s.can_swap, as_substitute: s.as_substitute, as_extra: s.as_extra, swap_price: s.swap_price, extra_price: s.extra_price, stock_product_id: s.stock_product_id, available: s.available }));
+      if (sideKey(sidesInput) !== sideKey(beforeSides)) await setProductSides(productId, sidesInput);
       setModalOpen(false);
       await load();
     } catch (err) {
@@ -613,6 +632,10 @@ export function ProductsPage() {
               ))}
             </div>
           </div>
+
+          <ProductSidesEditor sides={form.sides} onChange={(sides) => setForm((f) => ({ ...f, sides }))}
+            allowExtra={form.allow_extra_sides} onAllowExtra={(v) => setForm((f) => ({ ...f, allow_extra_sides: v }))}
+            stockProducts={products.filter((p) => p.track_stock && !p.deleted_at && p.id !== editing?.id)} />
 
           <div className="flex flex-col gap-2 pt-1">
             <label className="flex items-center gap-2 text-sm text-zinc-700 dark:text-zinc-300">
