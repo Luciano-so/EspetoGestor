@@ -113,18 +113,16 @@ export function DeliveryPage() {
             const tone = waitTone(waiting, 3, 8); // comida pronta esfria rápido
             return (
               <article key={item.id}
-                className={`rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 shadow-sm p-4 ${tone.card}`}>
+                className={`rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 shadow-sm p-4 flex flex-col ${tone.card}`}>
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <p className="text-2xl font-extrabold leading-tight text-zinc-900 dark:text-white">{item.comandas?.label ?? `Mesa ${item.comandas?.dining_tables?.number ?? '?'}`}</p>
                     {item.comandas?.customer_name && <p className="text-xs text-zinc-500 truncate">{item.comandas.customer_name}</p>}
                   </div>
-                  <div className={`text-right ${tone.text}`}>
-                    <p className="flex items-center justify-end gap-1 text-lg font-bold tabular-nums"><Clock size={16} /> {waitLabel(waiting)} <span className="text-xs font-medium">na bancada</span></p>
-                    <p className="text-xs text-zinc-500 dark:text-zinc-400">lançado {formatTime(item.sent_at ?? item.created_at)} · liberado {formatTime(item.ready_at)}</p>
-                    {tone.late && <p className="text-xs font-bold uppercase">Atrasado</p>}
-                  </div>
-                </div>
+                  <div className={`shrink-0 text-right leading-tight ${tone.text}`}>
+                    <p className="flex items-center justify-end gap-1.5 text-xl font-extrabold tabular-nums"><Clock size={18} /> {waitLabel(waiting)}</p>
+                    <p className="text-xs font-medium">{tone.late ? 'ATRASADO · ' : ''}na bancada desde {formatTime(item.ready_at)}</p>
+                  </div>                </div>
                 <div className="mt-2.5 flex items-start gap-2.5">
                   <span className="shrink-0 rounded-lg bg-orange-500/15 px-2 py-0.5 text-2xl font-extrabold tabular-nums text-orange-600 dark:text-orange-400">
                     {fmtQty(remainingOf(item))}×
@@ -151,26 +149,23 @@ export function DeliveryPage() {
                   const q = Math.min(rem, pick[item.id] ?? rem);
                   const integer = Number.isInteger(rem);
                   return (
-                    <div className="mt-3 space-y-2">
-                      <div className="flex items-stretch gap-2">
-                        {integer && rem > 1 && (
-                          <div className="flex items-center rounded-lg border border-zinc-300 dark:border-zinc-700">
-                            <button type="button" aria-label="Menos" disabled={q <= 1} onClick={() => setPick((p) => ({ ...p, [item.id]: q - 1 }))} className="h-12 w-12 flex items-center justify-center text-zinc-600 dark:text-zinc-300 disabled:opacity-30"><Minus size={18} /></button>
-                            <span className="w-8 text-center text-lg font-bold tabular-nums text-zinc-900 dark:text-white">{q}</span>
-                            <button type="button" aria-label="Mais" disabled={q >= rem} onClick={() => setPick((p) => ({ ...p, [item.id]: q + 1 }))} className="h-12 w-12 flex items-center justify-center text-zinc-600 dark:text-zinc-300 disabled:opacity-30"><Plus size={18} /></button>
-                          </div>
-                        )}
-                        <Button size="lg" className="flex-1" disabled={busy.has(item.id)} onClick={() => void deliver(item)}>
-                          {busy.has(item.id) ? <Loader2 size={18} className="animate-spin" /> : <HandPlatter size={18} />}
-                          {q < rem ? `Entregar ${q} de ${fmtQty(rem)}` : 'Marcar como entregue'}
-                        </Button>
-                      </div>
-                      <div className="flex justify-end">
-                        <Button variant="danger-ghost" disabled={busy.has(item.id)} title="Cancelar item (todo ou parte)"
-                          onClick={() => setCancelTarget({ id: item.id, label: item.comandas?.label ?? `Mesa ${item.comandas?.dining_tables?.number ?? '?'}`, productName: item.product_name, max: rem })}>
-                          <XCircle size={16} /> Cancelar item
-                        </Button>
-                      </div>
+                    <div className="mt-auto pt-3 flex items-stretch gap-2">
+                      {integer && rem > 1 && (
+                        <div className="flex items-center rounded-lg border border-zinc-300 dark:border-zinc-700">
+                          <button type="button" aria-label="Menos" disabled={q <= 1} onClick={() => setPick((p) => ({ ...p, [item.id]: q - 1 }))} className="h-12 w-11 flex items-center justify-center text-zinc-600 dark:text-zinc-300 disabled:opacity-30"><Minus size={18} /></button>
+                          <span className="w-7 text-center text-lg font-bold tabular-nums text-zinc-900 dark:text-white">{q}</span>
+                          <button type="button" aria-label="Mais" disabled={q >= rem} onClick={() => setPick((p) => ({ ...p, [item.id]: q + 1 }))} className="h-12 w-11 flex items-center justify-center text-zinc-600 dark:text-zinc-300 disabled:opacity-30"><Plus size={18} /></button>
+                        </div>
+                      )}
+                      <Button size="lg" className="flex-1" disabled={busy.has(item.id)} onClick={() => void deliver(item)}>
+                        {busy.has(item.id) ? <Loader2 size={18} className="animate-spin" /> : <HandPlatter size={18} />}
+                        {q < rem ? `Entregar ${q} de ${fmtQty(rem)}` : 'Entregue'}
+                      </Button>
+                      <Button variant="outline" size="lg" className="!px-0 w-12 shrink-0 !border-red-200 dark:!border-red-500/40 text-red-600 dark:text-red-400 hover:!bg-red-50 dark:hover:!bg-red-500/10"
+                        disabled={busy.has(item.id)} title="Cancelar item (todo ou parte)" ariaLabel="Cancelar item (todo ou parte)"
+                        onClick={() => setCancelTarget({ id: item.id, label: item.comandas?.label ?? `Mesa ${item.comandas?.dining_tables?.number ?? '?'}`, productName: item.product_name, max: rem })}>
+                        <XCircle size={20} />
+                      </Button>
                     </div>                  );
                 })()}
               </article>

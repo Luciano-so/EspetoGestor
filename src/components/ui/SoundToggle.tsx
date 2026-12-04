@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Volume2, VolumeX } from 'lucide-react';
 import { Button } from './Button';
-import { audioReady, playAlert, type AlertKind } from '../../lib/alerts';
+import { audioReady, playAlert, unlockAudio, type AlertKind } from '../../lib/alerts';
 import { useAlertPrefs } from '../../lib/useAlerts';
 
 /** Liga e desliga o som e a vibração deste aparelho, com botão de teste. */
@@ -9,9 +9,10 @@ export function SoundToggle({ testKind = 'new_grill' }: { testKind?: AlertKind }
   const { prefs, update } = useAlertPrefs();
   const [unlocked, setUnlocked] = useState(audioReady());
 
+  // O navegador só libera o áudio depois de um toque: enquanto isso não acontece, mostramos um aviso bem visível
   useEffect(() => {
     if (!prefs.enabled || unlocked) return;
-    const id = window.setInterval(() => setUnlocked(audioReady()), 800);
+    const id = window.setInterval(() => setUnlocked(audioReady()), 500);
     return () => window.clearInterval(id);
   }, [prefs.enabled, unlocked]);
 
@@ -23,7 +24,10 @@ export function SoundToggle({ testKind = 'new_grill' }: { testKind?: AlertKind }
       </Button>
       {prefs.enabled && <Button variant="outline" onClick={() => playAlert(testKind, true)}>Testar</Button>}
       {prefs.enabled && !unlocked && (
-        <span role="status" className="text-xs font-medium text-amber-700 dark:text-amber-400">Toque em qualquer lugar da tela para liberar o som.</span>
+        <button type="button" onClick={() => { unlockAudio(); window.setTimeout(() => { setUnlocked(audioReady()); playAlert(testKind, true); }, 50); }}
+          className="animate-pulse rounded-lg bg-amber-500 px-4 py-2.5 text-sm font-bold text-white hover:bg-amber-600">
+          Toque aqui para ativar o som dos pedidos
+        </button>
       )}
     </div>
   );

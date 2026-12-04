@@ -10,7 +10,8 @@ export interface AlertPrefs {
 
 const KEY = 'espeto.alerts';
 export const ALERTS_EVENT = 'espeto:alerts';
-const DEFAULTS: AlertPrefs = { enabled: false, volume: 0.7 };
+/** Ligado por padrão: quem não quiser desliga na chave "Som" da tela. */
+const DEFAULTS: AlertPrefs = { enabled: true, volume: 0.7 };
 
 export function loadAlertPrefs(): AlertPrefs {
   try {
