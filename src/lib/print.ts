@@ -76,6 +76,7 @@ export interface PrintItem {
   quantity: number;
   unit_price?: number;
   total?: number;
+  takeaway?: boolean;
   notes?: string | null;
   option_label?: string | null;
   sides?: ItemSide[] | null;
@@ -88,7 +89,7 @@ const SECTOR_TITLES = { grill: 'CHURRASQUEIRA', kitchen: 'COZINHA', other: 'OUTR
 
 function ticketSection(input: { label: string; orderNumber?: number | null; customer?: string | null; items: PrintItem[]; notes?: string | null }, sectorTitle?: string): string {
   const rows = input.items.map((i) => `
-    <tr class="big"><td class="q">${esc(i.quantity)}x</td><td>${esc(i.product_name)}</td></tr>
+    <tr class="big"><td class="q">${esc(i.quantity)}x</td><td>${i.takeaway ? '<b>[VIAGEM]</b> ' : ''}${esc(i.product_name)}</td></tr>
     ${i.option_label ? `<tr><td></td><td class="note">» ${esc(i.option_label)}</td></tr>` : ''}
     ${sidesChanges(i.sides).map((c) => `<tr><td></td><td class="note"><b>${esc(c)}</b></td></tr>`).join('')}
     ${i.notes ? `<tr><td></td><td class="note">OBS: ${esc(i.notes)}</td></tr>` : ''}`).join('');

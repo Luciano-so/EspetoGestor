@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { Loader2, Minus, Plus } from 'lucide-react';
+import { Loader2, Minus, Plus, ShoppingBag } from 'lucide-react';
 import { Button } from '../ui/Button';
 import { Input } from '../ui/Input';
 import { Modal } from '../ui/Modal';
@@ -25,6 +25,7 @@ export function ItemPickerModal({ product, products, busy, onLaunch, onClose }: 
   const [variant, setVariant] = useState<{ name: string; price: number } | null>(null);
   const [note, setNote] = useState('');
   const [qtyText, setQtyText] = useState('1');
+  const [takeaway, setTakeaway] = useState(false);
   const [sides, setSides] = useState<{ sides: ItemSide[] | null; valid: boolean }>({ sides: null, valid: true });
   const onSidesChange = useCallback((s: ItemSide[] | null, valid: boolean) => setSides({ sides: s, valid }), []);
 
@@ -74,6 +75,14 @@ export function ItemPickerModal({ product, products, busy, onLaunch, onClose }: 
         )}
 
         <SidesPicker product={product} variantName={variant?.name ?? null} products={products} quantity={qty} onChange={onSidesChange} />
+        <button type="button" aria-pressed={takeaway} onClick={() => setTakeaway(!takeaway)}
+          className={`flex w-full items-center gap-3 rounded-xl border-2 px-3 py-3 text-left transition-colors ${takeaway
+            ? 'border-violet-500 bg-violet-500/10 text-violet-700 dark:text-violet-300'
+            : 'border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:border-violet-300'}`}>
+          <ShoppingBag size={22} />
+          <span className="flex-1 text-sm font-semibold">Este item é para viagem<span className="block text-xs font-normal opacity-80">Aparece destacado na esteira e na entrega para embalar</span></span>
+          <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${takeaway ? 'bg-violet-600 text-white' : 'bg-zinc-200 dark:bg-zinc-700'}`}>{takeaway ? 'SIM' : 'NÃO'}</span>
+        </button>
         <Input label="Observação (opcional)" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Ex.: sem sal" maxLength={120} />
 
         <div>
@@ -96,7 +105,7 @@ export function ItemPickerModal({ product, products, busy, onLaunch, onClose }: 
 
         <div className="flex justify-end gap-2 pt-1">
           <Button variant="outline" onClick={onClose}>Cancelar</Button>
-          <Button disabled={missing || busy} onClick={() => onLaunch({ option_label: option, notes: note, variant, sides: sides.sides }, qty)}>
+          <Button disabled={missing || busy} onClick={() => onLaunch({ option_label: option, notes: note, variant, sides: sides.sides, takeaway }, qty)}>
             {busy ? <Loader2 size={16} className="animate-spin" /> : <Plus size={16} />} Lançar
           </Button>
         </div>

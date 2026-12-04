@@ -11,6 +11,7 @@ export interface LaunchExtra {
   notes?: string | null;
   variant?: { name: string; price: number } | null;
   sides?: ItemSide[] | null;
+  takeaway?: boolean;
 }
 
 type Notify = (type: 'success' | 'error', message: string) => void;
@@ -44,9 +45,9 @@ export function useComandaItems({ comanda, items, onChanged, notify, onSent }: {
     }
   }
 
-  async function saveNote(itemId: string, text: string, option: string | null): Promise<boolean> {
+  async function saveNote(itemId: string, text: string, option: string | null, takeaway?: boolean): Promise<boolean> {
     try {
-      await updateComandaItemNotes(itemId, text, option);
+      await updateComandaItemNotes(itemId, text, option, takeaway);
       await onChanged();
       return true;
     } catch (err) {

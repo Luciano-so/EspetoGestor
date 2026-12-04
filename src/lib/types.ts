@@ -185,6 +185,8 @@ export interface ComandaItem {
   notes?: string | null;
   option_label?: string | null;
   variant_label?: string | null;
+  /** Este item vai para viagem (embalar), mesmo numa comanda de mesa. */
+  takeaway?: boolean;
   prep_sector?: PrepSector;
   prep_status?: PrepStatus;
   prep_flow?: PrepFlow;

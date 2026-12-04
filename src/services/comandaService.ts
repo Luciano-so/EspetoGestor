@@ -102,7 +102,7 @@ export async function addComandaItem(
   comandaId: string,
   product: Product,
   quantity: number,
-  extra: { option_label?: string | null; notes?: string | null; variant?: { name: string; price: number } | null; sides?: ItemSide[] | null } = {},
+  extra: { option_label?: string | null; notes?: string | null; variant?: { name: string; price: number } | null; sides?: ItemSide[] | null; takeaway?: boolean } = {},
 ): Promise<void> {
   if (quantity <= 0) throw new Error('Quantidade deve ser maior que zero');
   const variant = extra.variant ?? null;
@@ -118,13 +118,15 @@ export async function addComandaItem(
     variant_label: variant?.name ?? null,
     option_label: extra.option_label || null,
     notes: extra.notes?.trim() || null,
+    takeaway: extra.takeaway === true,
     sides,
   });
   if (error) throw new Error('Erro ao adicionar item: ' + error.message);
 }
 
-export async function updateComandaItemNotes(itemId: string, notes: string, optionLabel?: string | null): Promise<void> {
-  const update: { notes: string | null; option_label?: string | null } = { notes: notes.trim() || null };
+export async function updateComandaItemNotes(itemId: string, notes: string, optionLabel?: string | null, takeaway?: boolean): Promise<void> {
+  const update: { notes: string | null; option_label?: string | null; takeaway?: boolean } = { notes: notes.trim() || null };
+  if (takeaway !== undefined) update.takeaway = takeaway;
   if (optionLabel !== undefined) update.option_label = optionLabel || null;
   const { error } = await supabase.from('comanda_items').update(update).eq('id', itemId);
   if (error) throw new Error('Erro ao salvar observação do item: ' + error.message);

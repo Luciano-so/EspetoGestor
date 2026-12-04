@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Gift, Loader2, Lock, Smartphone, StickyNote, Trash2 } from 'lucide-react';
+import { Gift, Loader2, Lock, ShoppingBag, Smartphone, StickyNote, Trash2 } from 'lucide-react';
 import { Button } from '../ui/Button';
 import { SidesSummary } from './SidesPicker';
 import { formatCurrency } from '../../lib/format';
@@ -12,16 +12,17 @@ const chip = 'whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibo
 function ItemNoteEditor({ item, options, onSave, onCancel }: {
   item: ComandaItem;
   options: { id: string; label: string }[];
-  onSave: (text: string, option: string | null) => Promise<boolean>;
+  onSave: (text: string, option: string | null, takeaway: boolean) => Promise<boolean>;
   onCancel: () => void;
 }) {
   const [text, setText] = useState(item.notes ?? '');
   const [option, setOption] = useState<string | null>(item.option_label ?? null);
+  const [takeaway, setTakeaway] = useState(item.takeaway === true);
   const [saving, setSaving] = useState(false);
 
   async function save() {
     setSaving(true);
-    const ok = await onSave(text, option);
+    const ok = await onSave(text, option, takeaway);
     setSaving(false);
     if (ok) onCancel();
   }
@@ -40,6 +41,10 @@ function ItemNoteEditor({ item, options, onSave, onCancel }: {
           ))}
         </div>
       )}
+      <button type="button" aria-pressed={takeaway} onClick={() => setTakeaway(!takeaway)}
+        className={`inline-flex items-center gap-1.5 rounded-full border-2 px-3 py-1 text-xs font-bold transition-colors ${takeaway ? 'border-violet-600 bg-violet-600 text-white' : 'border-zinc-300 dark:border-zinc-700 text-zinc-600 dark:text-zinc-400 hover:border-violet-400'}`}>
+        <ShoppingBag size={13} /> Para viagem {takeaway ? '(sim)' : ''}
+      </button>
       <div className="flex gap-2">
         <input autoFocus value={text} maxLength={120} aria-label="Observação do item" placeholder="Observação (ex.: sem sal)…"
           onChange={(e) => setText(e.target.value)}
@@ -61,7 +66,7 @@ export function OrderItemRow({ item, product, canEdit, isAdmin, onRemove, onCour
   isAdmin: boolean;
   onRemove: (item: ComandaItem) => void;
   onCourtesy: (item: ComandaItem) => void;
-  onSaveNote: (itemId: string, text: string, option: string | null) => Promise<boolean>;
+  onSaveNote: (itemId: string, text: string, option: string | null, takeaway?: boolean) => Promise<boolean>;
 }) {
   const [editingNote, setEditingNote] = useState(false);
   const cancelled = item.prep_status === 'cancelled';
@@ -86,6 +91,9 @@ export function OrderItemRow({ item, product, canEdit, isAdmin, onRemove, onCour
           <div className="mt-1 flex flex-wrap items-center gap-1.5">
             {item.origin === 'qr' && (
               <span className={`inline-flex items-center gap-1 bg-sky-100 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300 ${chip}`} title="Pedido feito pelo cliente no QR Code"><Smartphone size={11} /> Cliente (QR)</span>
+            )}
+            {item.takeaway && (
+              <span className={`inline-flex items-center gap-1 bg-violet-600 text-white ${chip}`}><ShoppingBag size={11} /> VIAGEM</span>
             )}
             {item.is_courtesy && (
               <span className={`inline-flex items-center gap-1 bg-fuchsia-100 text-fuchsia-700 dark:bg-fuchsia-500/15 dark:text-fuchsia-300 ${chip}`} title={item.courtesy_reason ?? undefined}>
@@ -137,7 +145,7 @@ export function OrderItemRow({ item, product, canEdit, isAdmin, onRemove, onCour
         </div>
       </div>
       {editingNote && (
-        <ItemNoteEditor item={item} options={product?.product_options ?? []} onSave={(t, o) => onSaveNote(item.id, t, o)} onCancel={() => setEditingNote(false)} />
+        <ItemNoteEditor item={item} options={product?.product_options ?? []} onSave={(t, o, v) => onSaveNote(item.id, t, o, v)} onCancel={() => setEditingNote(false)} />
       )}
     </div>
   );
