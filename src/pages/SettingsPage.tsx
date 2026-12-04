@@ -2,24 +2,26 @@ import { useState } from 'react';
 import { Loader2, Save } from 'lucide-react';
 import { AccountSection } from '../components/settings/AccountSection';
 import { ClientErrorsPanel } from '../components/settings/ClientErrorsPanel';
+import { LinksPanel } from '../components/settings/LinksPanel';
 import { LoyaltySection } from '../components/settings/LoyaltySection';
-import { MenuLinkCard } from '../components/settings/MenuLinkCard';
-import { CustomerAccountSection } from '../components/settings/CustomerAccountSection';
+import { CashRulesSection } from '../components/settings/CashRulesSection';
+import { CustomerPhoneSection } from '../components/settings/CustomerPhoneSection';
 import { SoundPanel } from '../components/settings/SoundPanel';
 import { MigrationStatusCard } from '../components/settings/MigrationStatusCard';
 import { PaymentMethodsEditor } from '../components/settings/PaymentMethodsEditor';
-import { QrOrderingSection } from '../components/settings/QrOrderingSection';
 import { ReceiptSection } from '../components/settings/ReceiptSection';
 import { SectionTitle, SettingsCard } from '../components/settings/SettingsCard';
 import { TaxesSection } from '../components/settings/TaxesSection';
 import type { PatchSettings } from '../components/settings/types';
 import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
+import { Tabs } from '../components/ui/Tabs';
 import { Toast, type ToastState } from '../components/ui/Toast';
 import { useAuth } from '../context/AuthContext';
 import { useSettings } from '../context/SettingsContext';
 import type { AppSettings } from '../lib/appSettings';
 
+type SettingsTab = 'geral' | 'pagamentos' | 'impressao' | 'clientes' | 'links' | 'aparelho' | 'sistema';
 /** Configurações do estabelecimento. Cada bloco é um componente em components/settings. */
 export function SettingsPage() {
   const { isAdmin } = useAuth();
@@ -28,6 +30,7 @@ export function SettingsPage() {
   const [loaded, setLoaded] = useState(false);
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState<ToastState | null>(null);
+  const [tab, setTab] = useState<SettingsTab>('geral');
 
   if (!loading && !loaded) {
     setDraft(settings);
@@ -52,6 +55,7 @@ export function SettingsPage() {
         receipt: draft.receipt,
         qr_ordering: draft.qr_ordering,
         customer_account: draft.customer_account,
+        cash_rules: draft.cash_rules,
         loyalty: { ...draft.loyalty, stamps_needed: Math.max(1, Math.round(draft.loyalty.stamps_needed)) },
       });
       notify('success', 'Configurações salvas');
@@ -66,36 +70,73 @@ export function SettingsPage() {
     return <div className="flex items-center justify-center py-20 text-zinc-500 dark:text-zinc-400"><Loader2 className="animate-spin mr-2" size={20} /> Carregando…</div>;
   }
 
+  const tabs: { key: SettingsTab; label: string }[] = [
+    { key: 'geral', label: 'Geral' },
+    { key: 'pagamentos', label: 'Pagamentos e caixa' },
+    { key: 'impressao', label: 'Impressão' },
+    { key: 'clientes', label: 'Clientes' },
+    { key: 'links', label: 'Links' },
+    { key: 'aparelho', label: 'Som e conta' },
+    ...(isAdmin ? [{ key: 'sistema' as const, label: 'Sistema' }] : []),
+  ];
+  // Abas que gravam as configurações do estabelecimento compartilham o mesmo botão Salvar
+  const saveable = tab === 'geral' || tab === 'pagamentos' || tab === 'impressao' || tab === 'clientes';
+
   return (
-    <div className="space-y-4 max-w-2xl">
+    <div className="space-y-4 max-w-3xl">
       {toast && <Toast toast={toast} onClose={() => setToast(null)} />}
+      <Tabs label="Configurações" value={tab} onChange={setTab} tabs={tabs} />
 
-      <MenuLinkCard onNotify={notify} />
-      <SettingsCard title="Sons deste aparelho"><SoundPanel /></SettingsCard>
+      {tab === 'geral' && (
+        <SettingsCard title="Estabelecimento">
+          <Input label="Nome do estabelecimento" value={draft.establishment_name} onChange={(e) => patch('establishment_name', e.target.value)} />
+          <TaxesSection draft={draft} patch={patch} />
+        </SettingsCard>
+      )}
+      {tab === 'pagamentos' && (
+        <SettingsCard title="Pagamentos e caixa">
+          <SectionTitle>Formas de pagamento</SectionTitle>
+          <PaymentMethodsEditor defaultMethod={draft.payment.default} onDefaultChange={(code) => patch('payment', { default: code })} onError={(m) => notify('error', m)} />
+          <CashRulesSection draft={draft} patch={patch} />
+        </SettingsCard>
+      )}
+      {tab === 'impressao' && (
+        <SettingsCard title="Impressão e cupom"><ReceiptSection draft={draft} patch={patch} /></SettingsCard>
+      )}
+      {tab === 'clientes' && (
+        <SettingsCard title="Clientes">
+          <CustomerPhoneSection draft={draft} patch={patch} />
+          <LoyaltySection draft={draft} patch={patch} />
+        </SettingsCard>
+      )}
+      {saveable && (
+        <div className="sticky bottom-3 z-10 flex items-center gap-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white/95 dark:bg-zinc-900/95 px-4 py-3 shadow-lg backdrop-blur">
+          {isAdmin ? (
+            <>
+              <Button onClick={() => void handleSave()} disabled={saving}>
+                {saving ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />} Salvar
+              </Button>
+              <span className="text-xs text-zinc-500 dark:text-zinc-400">Salva as alterações de todas as abas acima.</span>
+            </>
+          ) : (
+            <p className="text-xs text-zinc-500 dark:text-zinc-400">Somente administradores podem alterar as configurações.</p>
+          )}
+        </div>
+      )}
 
-      <SettingsCard title="Estabelecimento">
-        <Input label="Nome do estabelecimento" value={draft.establishment_name} onChange={(e) => patch('establishment_name', e.target.value)} />
-        <TaxesSection draft={draft} patch={patch} />
-        <SectionTitle>Formas de pagamento</SectionTitle>
-        <PaymentMethodsEditor defaultMethod={draft.payment.default} onDefaultChange={(code) => patch('payment', { default: code })} onError={(m) => notify('error', m)} />
-        <ReceiptSection draft={draft} patch={patch} />
-        <QrOrderingSection draft={draft} patch={patch} />
-        <CustomerAccountSection draft={draft} patch={patch} />
-        <LoyaltySection draft={draft} patch={patch} />
-        {isAdmin ? (
-          <Button onClick={() => void handleSave()} disabled={saving}>
-            {saving ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />} Salvar
-          </Button>
-        ) : (
-          <p className="text-xs text-zinc-500 dark:text-zinc-400">Somente administradores podem alterar as configurações.</p>
-        )}
-      </SettingsCard>
-
-      <AccountSection onNotify={notify} />
-      {isAdmin && <MigrationStatusCard />}
-      {isAdmin && <ClientErrorsPanel onNotify={notify} />}
-
-      <p className="text-xs text-zinc-500 dark:text-zinc-400">EspetoGestor — dados de demonstração podem existir nas tabelas de produtos e mesas.</p>
+      {tab === 'links' && <LinksPanel />}
+      {tab === 'aparelho' && (
+        <>
+          <SettingsCard title="Sons deste aparelho"><SoundPanel /></SettingsCard>
+          <AccountSection onNotify={notify} />
+        </>
+      )}
+      {tab === 'sistema' && isAdmin && (
+        <>
+          <MigrationStatusCard />
+          <ClientErrorsPanel onNotify={notify} />
+        </>
+      )}
     </div>
   );
 }

@@ -43,8 +43,8 @@ export function CashPage() {
   const open = (amount: number) => user && perform(async () => { await openCashSession({ openingAmount: amount, userId: user.id }); return 'Caixa aberto com sucesso'; }, 'Erro ao abrir caixa');
   const movement = (type: ManualMovementType, description: string, amount: number) => user && session &&
     perform(async () => { await registerManualMovement({ sessionId: session.id, type, description, amount, userId: user.id }); return 'Movimentação registrada'; }, 'Erro ao registrar');
-  const close = (counted: number) => session && perform(async () => {
-    const { difference } = await closeCashSession({ sessionId: session.id, countedAmount: counted });
+  const close = (counted: number, closedAt: string | null) => session && perform(async () => {
+    const { difference } = await closeCashSession({ sessionId: session.id, countedAmount: counted, closedAt });
     return difference === 0 ? 'Caixa fechado sem diferença' : `Caixa fechado. Diferença: ${formatCurrency(difference)}`;
   }, 'Erro ao fechar caixa');
 
@@ -76,7 +76,7 @@ export function CashPage() {
 
       {dialog?.kind === 'open' && <OpenCashModal responsible={user?.name ?? ''} busy={busy} onConfirm={(a) => void open(a)} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'movement' && <MovementModal type={dialog.type} busy={busy} onConfirm={(d, a) => void movement(dialog.type, d, a)} onClose={() => setDialog(null)} />}
-      {dialog?.kind === 'close' && session && totals && <CloseCashModal session={session} totals={totals} busy={busy} onConfirm={(c) => void close(c)} onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'close' && session && totals && <CloseCashModal session={session} totals={totals} busy={busy} onConfirm={(c, at) => void close(c, at)} onClose={() => setDialog(null)} />}
     </div>
   );
 }

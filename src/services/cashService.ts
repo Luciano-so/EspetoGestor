@@ -131,8 +131,8 @@ export function computeSessionTotals(session: CashSession, movements: CashMoveme
   return { salesByMethod, cashSales, totalSales, entries, withdrawals, expenses, expectedCash };
 }
 /** O esperado em dinheiro é calculado pelo banco no fechamento. */
-export async function closeCashSession(input: { sessionId: string; countedAmount: number }): Promise<{ difference: number }> {
-  const { data, error } = await supabase.rpc('close_cash_session', { p_session_id: input.sessionId, p_counted: input.countedAmount });
+export async function closeCashSession(input: { sessionId: string; countedAmount: number; closedAt?: string | null }): Promise<{ difference: number }> {
+  const { data, error } = await supabase.rpc('close_cash_session', { p_session_id: input.sessionId, p_counted: input.countedAmount, p_closed_at: input.closedAt ?? null });
   if (error) throw new Error('Erro ao fechar caixa: ' + error.message);
   return { difference: Number((data as { difference: number }).difference) };
 }

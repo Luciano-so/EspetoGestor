@@ -44,6 +44,7 @@ export function useComandaBoard(onQrOrder: (message: string) => void, onError: (
         if (row.origin === 'qr') qrRef.current(`Novo pedido pelo QR Code: ${row.quantity}× ${row.product_name}`);
         refresh();
       })
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'comanda_items' }, refresh)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'comandas' }, refresh)
       .subscribe();
     return () => { if (timer) clearTimeout(timer); void supabase.removeChannel(channel); };

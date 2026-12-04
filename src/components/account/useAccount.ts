@@ -6,6 +6,7 @@ export type AccountState =
   | { phase: 'loading' }
   | { phase: 'invalid' }
   | { phase: 'disabled' }
+  | { phase: 'error' }
   | { phase: 'ready'; account: Account; offline: boolean };
 
 const POLL_MS = 4000;
@@ -16,26 +17,32 @@ export function useAccount(code: string) {
   const [busyKind, setBusyKind] = useState<string | null>(null);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const alive = useRef(true);
+  // Código que deixou de valer (conta encerrada) não é consultado de novo
+  const stopped = useRef(false);
 
   const load = useCallback(async () => {
+    if (!code) return;
     try {
       const account = await fetchAccount(code);
       if (!alive.current) return;
+      if (!account) stopped.current = true;
       setState(account ? { phase: 'ready', account, offline: false } : { phase: 'invalid' });
     } catch (err) {
       if (!alive.current) return;
-      if (err instanceof Error && /não está disponível/.test(err.message)) { setState({ phase: 'disabled' }); return; }
+      if (err instanceof Error && /não está disponível/.test(err.message)) { stopped.current = true; setState({ phase: 'disabled' }); return; }
       // Mantém o que já estava na tela e avisa que a conexão falhou
-      setState((s) => (s.phase === 'ready' ? { ...s, offline: true } : { phase: 'invalid' }));
+      setState((s) => (s.phase === 'ready' ? { ...s, offline: true } : { phase: 'error' }));
     }
   }, [code]);
 
   useEffect(() => {
     alive.current = true;
+    stopped.current = false;
     setState({ phase: 'loading' });
+    if (!code) return;
     void load();
-    const poll = window.setInterval(() => { if (document.visibilityState === 'visible') void load(); }, POLL_MS);
-    const onVisible = () => { if (document.visibilityState === 'visible') void load(); };
+    const poll = window.setInterval(() => { if (!stopped.current && document.visibilityState === 'visible') void load(); }, POLL_MS);
+    const onVisible = () => { if (!stopped.current && document.visibilityState === 'visible') void load(); };
     document.addEventListener('visibilitychange', onVisible);
     return () => { alive.current = false; window.clearInterval(poll); document.removeEventListener('visibilitychange', onVisible); };
   }, [load]);

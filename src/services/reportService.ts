@@ -59,7 +59,7 @@ export function defaultRange(period: 'day' | 'week' | 'month' | 'year'): { from:
   const to = now.toISOString();
   const from = new Date(now);
   switch (period) {
-    case 'day': from.setDate(now.getDate() - 1); break;
+    case 'day': from.setHours(0, 0, 0, 0); break;
     case 'week': from.setDate(now.getDate() - 7); break;
     case 'month': from.setMonth(now.getMonth() - 1); break;
     case 'year': from.setFullYear(now.getFullYear() - 1); break;
@@ -70,7 +70,7 @@ export function defaultRange(period: 'day' | 'week' | 'month' | 'year'): { from:
 export function customRange(dateFrom: string, dateTo: string): { from: string; to: string } {
   return {
     from: new Date(dateFrom + 'T00:00:00').toISOString(),
-    to: new Date(dateTo + 'T23:59:59').toISOString(),
+    to: new Date(dateTo + 'T23:59:59.999').toISOString(),
   };
 }
 

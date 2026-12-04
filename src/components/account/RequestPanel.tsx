@@ -60,15 +60,16 @@ function KindBlock({ kind, requests, busyKind, onRequest, onCancel }: {
 }
 
 /** Botões "Chamar garçom" e "Solicitar conta", com o andamento de cada solicitação. */
-export function RequestPanel({ requests, busyKind, onRequest, onCancel }: {
+export function RequestPanel({ requests, features, busyKind, onRequest, onCancel }: {
   requests: AccountRequest[];
+  features?: { call_waiter: boolean; request_bill: boolean };
   busyKind: string | null;
   onRequest: (kind: RequestKind) => void;
   onCancel: (id: string) => void;
 }) {
   return (
     <section aria-label="Atendimento" className="grid gap-3 sm:grid-cols-2">
-      {(['waiter', 'bill'] as RequestKind[]).map((k) => (
+      {(['waiter', 'bill'] as RequestKind[]).filter((k) => !features || (k === 'waiter' ? features.call_waiter : features.request_bill) || requests.some((r) => r.kind === k && isActiveRequest(r))).map((k) => (
         <KindBlock key={k} kind={k} requests={requests} busyKind={busyKind} onRequest={onRequest} onCancel={onCancel} />
       ))}
     </section>

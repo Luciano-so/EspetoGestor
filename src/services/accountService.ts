@@ -39,6 +39,8 @@ export interface Account {
   };
   items: AccountItem[];
   requests: AccountRequest[];
+  /** O que o estabelecimento liberou para o cliente fazer pelo celular. */
+  features?: { call_waiter: boolean; request_bill: boolean };
 }
 
 /** O código tem 6 dígitos: ignora qualquer outro caractere digitado. */
@@ -56,7 +58,9 @@ export async function fetchAccount(code: string): Promise<Account | null> {
 export async function requestService(code: string, kind: RequestKind): Promise<void> {
   const { data, error } = await supabase.rpc('public_account_request', { p_code: code, p_kind: kind });
   if (error) throw new Error(error.message);
-  if ((data as { invalid?: boolean } | null)?.invalid) throw new Error('Código inválido ou conta encerrada');
+  const r = data as { invalid?: boolean; throttled?: boolean } | null;
+  if (r?.invalid) throw new Error('Código inválido ou conta encerrada');
+  if (r?.throttled) throw new Error('Você acabou de fazer essa solicitação. Aguarde alguns segundos.');
 }
 
 export async function cancelRequest(code: string, requestId: string): Promise<void> {

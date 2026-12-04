@@ -3,7 +3,7 @@ import { Loader2, Wallet } from 'lucide-react';
 import { Button } from '../ui/Button';
 import { Input, MoneyInput } from '../ui/Input';
 import { Modal } from '../ui/Modal';
-import { formatCurrency, parseBRL } from '../../lib/format';
+import { formatCurrency, formatDateTime, parseBRL } from '../../lib/format';
 import type { CashSession, ManualMovementType } from '../../lib/types';
 import type { SessionTotals } from '../../services/cashService';
 
@@ -71,11 +71,17 @@ export function CloseCashModal({ session, totals, busy, onConfirm, onClose }: {
   session: CashSession;
   totals: SessionTotals;
   busy: boolean;
-  onConfirm: (counted: number) => void;
+  onConfirm: (counted: number, closedAt: string | null) => void;
   onClose: () => void;
 }) {
   const [counted, setCounted] = useState(totals.expectedCash.toFixed(2).replace('.', ','));
   const value = parseBRL(counted);
+  // Caixa esquecido de outro dia: permite informar quando ele realmente foi encerrado
+  const openedDay = new Date(session.opened_at).toDateString();
+  const forgotten = openedDay !== new Date().toDateString();
+  const [closedLocal, setClosedLocal] = useState('');
+  const closedAt = forgotten && closedLocal ? new Date(closedLocal).toISOString() : null;
+  const closedInvalid = !!closedAt && (new Date(closedAt) < new Date(session.opened_at) || new Date(closedAt) > new Date());
   return (
     <Modal open onClose={onClose} title="Fechar caixa">
       <div className="space-y-4">
@@ -90,12 +96,22 @@ export function CloseCashModal({ session, totals, busy, onConfirm, onClose }: {
           </div>
         </div>
         <MoneyInput label="Valor contado em dinheiro *" value={counted} onChange={setCounted} />
+        {forgotten && (
+          <div className="space-y-1">
+            <label className="block text-sm font-medium text-zinc-700 dark:text-zinc-300" htmlFor="cash-closed-at">Este caixa ficou aberto desde {formatDateTime(session.opened_at)}. Quando ele foi encerrado de fato?</label>
+            <input id="cash-closed-at" type="datetime-local" value={closedLocal} onChange={(e) => setClosedLocal(e.target.value)} min={session.opened_at.slice(0, 16)}
+              className="w-full rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 px-3 py-2 text-sm text-zinc-900 dark:text-white" />
+            <p className={`text-xs ${closedInvalid ? 'text-red-600' : 'text-zinc-500 dark:text-zinc-400'}`}>
+              {closedInvalid ? 'Escolha um horário depois da abertura e que não seja no futuro.' : 'Opcional. Se ficar em branco, vale o horário de agora.'}
+            </p>
+          </div>
+        )}
         <p className="text-xs text-zinc-500 dark:text-zinc-400">
           Após o fechamento, as movimentações deste caixa ficam bloqueadas. Correções devem ser lançadas em um novo caixa.
         </p>
         <div className="flex justify-end gap-2">
           <Button variant="outline" onClick={onClose}>Voltar</Button>
-          <Button variant="danger" onClick={() => onConfirm(value)} disabled={busy || isNaN(value) || value < 0}>
+          <Button variant="danger" onClick={() => onConfirm(value, closedAt)} disabled={busy || isNaN(value) || value < 0 || closedInvalid}>
             {busy && <Loader2 size={16} className="animate-spin" />} Confirmar fechamento
           </Button>
         </div>

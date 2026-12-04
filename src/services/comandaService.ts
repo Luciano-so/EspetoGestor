@@ -154,6 +154,12 @@ export async function markAwaitingPayment(comandaId: string): Promise<void> {
   if (error) throw new Error('Erro ao atualizar comanda: ' + error.message);
 }
 
+/** Estorna a venda de uma comanda fechada (administrador): devolve o caixa, repõe o estoque e reabre a comanda para fechar de novo. */
+export async function reverseSale(comandaId: string, reason: string): Promise<void> {
+  const { error } = await supabase.rpc('reverse_sale', { p_comanda_id: comandaId, p_reason: reason });
+  if (error) throw new Error(error.message);
+}
+
 export async function reopenComanda(comandaId: string): Promise<void> {
   const { error } = await supabase.from('comandas').update({ status: 'open' }).eq('id', comandaId);
   if (error) throw new Error('Erro ao reabrir comanda: ' + error.message);

@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
+import { AccountBody } from '../components/account/AccountBody';
+import { useAccount } from '../components/account/useAccount';
 import { Logo } from '../components/ui/Logo';
 import { Loader2, Minus, Plus, ShoppingCart, X, CheckCircle2, Search } from 'lucide-react';
 import { supabase } from '../lib/supabase';
@@ -7,7 +9,7 @@ import { formatCurrency } from '../lib/format';
 interface MenuVariant { name: string; price: number; description: string | null }
 interface MenuProduct { id: string; name: string; description: string | null; price: number; out_of_stock?: boolean; variants: MenuVariant[]; options: string[] }
 interface Menu { establishment: string; categories: { name: string; products: MenuProduct[] }[] }
-interface TableInfo { table_number: number; establishment: string; has_open_comanda: boolean; ordering_enabled?: boolean }
+interface TableInfo { table_number: number; establishment: string; has_open_comanda: boolean; ordering_enabled?: boolean; account_enabled?: boolean; code?: string | null }
 interface CartLine { key: string; product: MenuProduct; variant: MenuVariant | null; option: string | null; notes: string; quantity: number }
 
 const CATEGORY_TITLES: Record<string, string> = { Espetinho: 'Espetinhos', Bebida: 'Bebidas', Suco: 'Sucos', Sobremesa: 'Sobremesas' };
@@ -30,6 +32,7 @@ export function PublicOrderPage({ token }: { token: string }) {
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
   const [done, setDone] = useState<number | null>(null);
+  const [tab, setTab] = useState<'pedir' | 'conta'>('pedir');
 
   useEffect(() => {
     Promise.all([supabase.rpc('public_table_info', { p_token: token }), supabase.rpc('public_menu')]).then(([t, m]) => {
@@ -40,6 +43,22 @@ export function PublicOrderPage({ token }: { token: string }) {
       document.title = `Mesa ${(t.data as TableInfo).table_number} — ${(m.data as Menu).establishment}`;
     });
   }, [token]);
+
+  // Mesa ainda não aberta: confere de tempos em tempos e libera o cardápio assim que o garçom abrir
+  const waitingOpen = !!table && !table.has_open_comanda;
+  const loaded = !!table;
+  useEffect(() => {
+    if (!loaded) return;
+    const id = window.setInterval(() => {
+      void supabase.rpc('public_table_info', { p_token: token }).then(({ data }) => { if (data) setTable(data as TableInfo); });
+    }, waitingOpen ? 8000 : 15000);
+    return () => window.clearInterval(id);
+  }, [loaded, waitingOpen, token]);
+
+  const canOrder = !!table && table.ordering_enabled !== false;
+  const canSeeAccount = !!table && table.account_enabled === true && !!table.code;
+  const activeTab = tab === 'conta' && canSeeAccount ? 'conta' : canOrder ? 'pedir' : canSeeAccount ? 'conta' : 'pedir';
+  const acc = useAccount(canSeeAccount ? table?.code ?? '' : '');
 
   const categories = useMemo(() => {
     if (!menu) return [];
@@ -92,6 +111,28 @@ export function PublicOrderPage({ token }: { token: string }) {
   if (error) return <div className="min-h-screen flex items-center justify-center p-6 text-center text-zinc-600 bg-stone-100">{error}</div>;
   if (!menu || !table) return <div className="min-h-screen flex items-center justify-center text-zinc-500 bg-stone-100"><Loader2 className="animate-spin mr-2" /> Carregando…</div>;
 
+  if (!table.has_open_comanda) {
+    return (
+      <div className="min-h-screen bg-stone-100 text-zinc-900">
+        <header className="bg-zinc-950 text-white">
+          <div className="mx-auto max-w-2xl px-4 py-5 flex items-center gap-3">
+            <Logo size={48} />
+            <div>
+              <h1 className="text-xl font-bold leading-tight">{menu.establishment}</h1>
+              <p className="text-sm text-zinc-400">Mesa {table.table_number}</p>
+            </div>
+          </div>
+        </header>
+        <main className="mx-auto max-w-2xl p-4">
+          <div role="alert" className="rounded-2xl bg-white p-6 text-center shadow-sm ring-1 ring-zinc-200">
+            <h2 className="text-lg font-bold">Esta mesa ainda não foi aberta</h2>
+            <p className="mt-1 text-sm text-zinc-600">Chame o garçom para abrir a sua mesa. Assim que ela for aberta, o cardápio aparece aqui sozinho.</p>
+            <p className="mt-3 flex items-center justify-center gap-2 text-xs text-zinc-500"><Loader2 size={13} className="animate-spin" /> Verificando…</p>
+          </div>
+        </main>
+      </div>
+    );
+  }
   const btn = 'rounded-xl border-2 px-3 py-2.5 text-sm font-semibold transition-colors';
   const on = 'border-orange-500 bg-orange-500/10 text-orange-700';
   const off = 'border-zinc-200 text-zinc-700 hover:border-orange-300';
@@ -103,14 +144,36 @@ export function PublicOrderPage({ token }: { token: string }) {
           <Logo size={48} />
           <div>
             <h1 className="text-xl font-bold leading-tight">{menu.establishment}</h1>
-            <p className="text-sm text-zinc-400">Mesa {table.table_number} · faça seu pedido</p>
+            <p className="text-sm text-zinc-400">Mesa {table.table_number}{canOrder ? ' · faça seu pedido' : ''}</p>
           </div>
         </div>
       </header>
-      {table.ordering_enabled === false && (
-        <div className="bg-amber-100 text-amber-900 text-sm text-center px-4 py-2">Os pedidos pelo celular estão pausados no momento. Chame o garçom.</div>
+      {!canOrder && !canSeeAccount && (
+        <div className="mx-auto max-w-2xl p-4">
+          <div role="alert" className="rounded-2xl bg-white p-6 text-center shadow-sm ring-1 ring-zinc-200">
+            <h2 className="text-lg font-bold">Indisponível no momento</h2>
+            <p className="mt-1 text-sm text-zinc-600">Os pedidos e a conta pelo celular não estão disponíveis agora. Chame o garçom.</p>
+          </div>
+        </div>
+      )}
+      {canOrder && canSeeAccount && (
+        <div role="tablist" className="sticky top-0 z-20 border-b border-zinc-200 bg-stone-100/95 backdrop-blur">
+          <div className="mx-auto grid max-w-2xl grid-cols-2 gap-1 px-4 py-2">
+            {(['pedir', 'conta'] as const).map((k) => (
+              <button key={k} type="button" role="tab" aria-selected={activeTab === k} onClick={() => setTab(k)}
+                className={`rounded-xl py-2.5 text-sm font-bold ${activeTab === k ? 'bg-orange-600 text-white' : 'bg-white text-zinc-700 ring-1 ring-zinc-200'}`}>
+                {k === 'pedir' ? 'Pedir' : 'Minha conta'}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      {activeTab === 'conta' && canSeeAccount && (
+        <main className="mx-auto max-w-2xl px-4 py-4"><AccountBody acc={acc} /></main>
       )}
 
+      {activeTab === 'pedir' && canOrder && (
+        <>
       {done !== null && (
         <div className="mx-auto max-w-2xl px-4 pt-4">
           <div className="flex items-start gap-3 rounded-2xl bg-emerald-600 text-white p-4">
@@ -246,6 +309,8 @@ export function PublicOrderPage({ token }: { token: string }) {
           </button>
           <p className="text-center text-xs text-zinc-500">O garçom confirma seu pedido antes de ir para a cozinha. O pagamento é feito no final.</p>
         </Sheet>
+      )}
+        </>
       )}
     </div>
   );

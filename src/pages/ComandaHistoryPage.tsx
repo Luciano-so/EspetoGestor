@@ -8,6 +8,7 @@ import { Modal } from '../components/ui/Modal';
 import { formatCurrency, formatDateTime, formatTime } from '../lib/format';
 import { listComandaHistory, getComandaLog, comandaLabel, type ComandaHistoryRow, type HistoryStatus } from '../services/comandaService';
 import { paymentLabel } from '../lib/payments';
+import { ReverseSaleModal } from '../components/comandas/ReverseSaleModal';
 import { PREP_SECTOR_LABELS, PREP_STATUS_LABELS, type ComandaEvent, type ComandaItem } from '../lib/types';
 
 function localDate(d = new Date()): string {
@@ -55,6 +56,8 @@ export function ComandaHistoryPage() {
   const [selected, setSelected] = useState<ComandaHistoryRow | null>(null);
   const [detail, setDetail] = useState<{ items: ComandaItem[]; events: ComandaEvent[] } | null>(null);
   const [detailError, setDetailError] = useState<string | null>(null);
+  const [reversing, setReversing] = useState(false);
+  const [refresh, setRefresh] = useState(0);
 
   useEffect(() => {
     let alive = true;
@@ -65,7 +68,7 @@ export function ComandaHistoryPage() {
       .catch((e) => { if (alive) setError(e instanceof Error ? e.message : 'Erro ao carregar'); })
       .finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
-  }, [from, to, status]);
+  }, [from, to, status, refresh]);
 
   const visible = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -272,6 +275,12 @@ export function ComandaHistoryPage() {
                         <span>Total pago</span>
                         <span className="tabular-nums">{formatCurrency(selected.sales.total)}</span>
                       </div>
+                      {selected.status === 'closed' && (
+                        <button type="button" onClick={() => setReversing(true)}
+                          className="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-red-300 dark:border-red-500/40 px-3 py-2 text-sm font-semibold text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-500/10">
+                          <RotateCcw size={15} /> Estornar venda
+                        </button>
+                      )}
                     </div>
                   )}
                   {selected.notes && (
@@ -314,6 +323,11 @@ export function ComandaHistoryPage() {
           </div>
         )}
       </Modal>
+      {reversing && selected?.sales && (
+        <ReverseSaleModal comandaId={selected.id} label={comandaLabel(selected)} total={Number(selected.sales.total)}
+          onClose={() => setReversing(false)}
+          onDone={() => { setReversing(false); setSelected(null); setRefresh((n) => n + 1); }} />
+      )}
     </div>
   );
 }

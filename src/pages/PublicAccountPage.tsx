@@ -1,8 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Loader2, Lock, WifiOff } from 'lucide-react';
-import { AccountItems } from '../components/account/AccountItems';
-import { RequestPanel } from '../components/account/RequestPanel';
+import { AccountBody } from '../components/account/AccountBody';
 import { useAccount } from '../components/account/useAccount';
 import { Logo } from '../components/ui/Logo';
 import { formatTime } from '../lib/format';
@@ -65,33 +64,22 @@ function CodeForm({ initialError }: { initialError?: boolean }) {
 }
 
 function AccountScreen({ code }: { code: string }) {
-  const { state, busyKind, message, dismissMessage, request, cancel } = useAccount(code);
+  const acc = useAccount(code);
+  const { state } = acc;
 
   if (state.phase === 'loading') return <div className={`${shell} flex items-center justify-center text-zinc-500`}><Loader2 className="mr-2 animate-spin" /> Carregando…</div>;
   if (state.phase === 'disabled') return <Unavailable />;
   if (state.phase === 'invalid') return <CodeForm initialError />;
+  if (state.phase === 'error') return <div className={`${shell} flex flex-col items-center justify-center gap-2 p-6 text-center text-zinc-600`}><WifiOff size={28} /> Sem conexão. Tentando de novo…</div>;
 
-  const { account, offline } = state;
-  const { comanda } = account;
+  const { comanda } = state.account;
   return (
     <div className={`${shell} pb-10`}>
       <Header title={comanda.label} subtitle={`Aberta às ${formatTime(comanda.opened_at)}${comanda.status === 'awaiting_payment' ? ' · aguardando pagamento' : ''}`} />
-      <main className="mx-auto max-w-xl space-y-4 p-4">
-        {offline && <p role="status" className="flex items-center gap-2 rounded-xl bg-amber-100 px-3 py-2 text-sm font-medium text-amber-900"><WifiOff size={16} /> Sem conexão. Tentando de novo…</p>}
-        {message && (
-          <button type="button" onClick={dismissMessage} role="status"
-            className={`w-full rounded-xl px-3 py-3 text-left text-sm font-medium ${message.type === 'success' ? 'bg-emerald-100 text-emerald-900' : 'bg-red-100 text-red-800'}`}>
-            {message.text}
-          </button>
-        )}
-        <RequestPanel requests={account.requests} busyKind={busyKind} onRequest={(k) => void request(k)} onCancel={(id) => void cancel(id)} />
-        <AccountItems account={account} />
-        <p className="text-center text-xs text-zinc-500">Os valores se atualizam sozinhos. Para pedir ou alterar itens, fale com o garçom.</p>
-      </main>
+      <main className="mx-auto max-w-xl p-4"><AccountBody acc={acc} /></main>
     </div>
   );
 }
-
 /** Página pública da conta do cliente (/conta e /conta/:code). Somente leitura, mais as solicitações de atendimento. */
 export function PublicAccountPage({ code }: { code?: string }) {
   const [enabled, setEnabled] = useState<boolean | null>(null);
