@@ -5,6 +5,7 @@ import { ClientErrorsPanel } from '../components/settings/ClientErrorsPanel';
 import { LoyaltySection } from '../components/settings/LoyaltySection';
 import { MenuLinkCard } from '../components/settings/MenuLinkCard';
 import { CustomerAccountSection } from '../components/settings/CustomerAccountSection';
+import { SoundPanel } from '../components/settings/SoundPanel';
 import { MigrationStatusCard } from '../components/settings/MigrationStatusCard';
 import { PaymentMethodsEditor } from '../components/settings/PaymentMethodsEditor';
 import { QrOrderingSection } from '../components/settings/QrOrderingSection';
@@ -70,6 +71,7 @@ export function SettingsPage() {
       {toast && <Toast toast={toast} onClose={() => setToast(null)} />}
 
       <MenuLinkCard onNotify={notify} />
+      <SettingsCard title="Sons deste aparelho"><SoundPanel /></SettingsCard>
 
       <SettingsCard title="Estabelecimento">
         <Input label="Nome do estabelecimento" value={draft.establishment_name} onChange={(e) => patch('establishment_name', e.target.value)} />

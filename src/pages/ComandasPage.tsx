@@ -66,7 +66,7 @@ export function ComandasPage() {
       <BoardToolbar tab={tab} onTab={setTab} tablesBusy={tables.filter((t) => t.comanda).length} othersCount={others.length} isAdmin={isAdmin}
         addingTable={addingTable} onNewSale={setNewSale} onQrSheet={() => void printQrSheet()} onAddTable={() => void handleAddTable()} />
 
-      {(settings.customer_account.enabled || serviceRequests.requests.length > 0) && <RequestsQueue state={serviceRequests} comandas={allOpen} onOpen={setDetailId} />}
+      <RequestsQueue state={serviceRequests} comandas={allOpen} onOpen={setDetailId} />
 
       {loading ? (
         <div className="flex items-center justify-center py-20 text-zinc-500 dark:text-zinc-400"><Loader2 className="animate-spin mr-2" size={20} /> Carregando mesas…</div>

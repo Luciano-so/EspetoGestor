@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNewItemAlert } from '../../lib/useAlerts';
+import { useRepeatingAlert } from '../../lib/useAlerts';
 import { supabase } from '../../lib/supabase';
 import type { ServiceRequest } from '../../lib/serviceRequests';
 import { actOnRequest, listActiveRequests, type RequestAction } from '../../services/requestService';
@@ -42,7 +42,16 @@ export function useServiceRequests(notify: (type: 'success' | 'error', message: 
     };
   }, [load]);
 
-  useNewItemAlert(requests.filter((r) => r.status === 'pending').map((r) => r.id), loaded, 'call');
+  // Toca na hora e repete a cada 7 s enquanto houver chamado sem atendimento iniciado; o título da aba também avisa
+  const pendingCount = requests.filter((r) => r.status === 'pending').length;
+  useRepeatingAlert(loaded && pendingCount > 0, 'call', 7000);
+  useEffect(() => {
+    if (pendingCount === 0) return;
+    const original = document.title;
+    let on = true;
+    const id = window.setInterval(() => { document.title = on ? `🔔  chamado(s)` : original; on = !on; }, 1000);
+    return () => { window.clearInterval(id); document.title = original; };
+  }, [pendingCount]);
 
   const act = useCallback(async (id: string, action: RequestAction) => {
     setBusy((b) => new Set(b).add(id));
@@ -63,6 +72,6 @@ export function useServiceRequests(notify: (type: 'success' | 'error', message: 
     return map;
   }, [requests]);
 
-  return { requests, byComanda, busy, act };
+  return { requests, byComanda, busy, act, pendingCount };
 }
 export type ServiceRequestsState = ReturnType<typeof useServiceRequests>;

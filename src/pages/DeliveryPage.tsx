@@ -7,7 +7,6 @@ import { useDelivery } from '../components/delivery/useDelivery';
 import { CancelItemModal, type CancelTarget } from '../components/production/CancelItemModal';
 import { LiveBadge, useNow } from '../components/production/shared';
 import { Button } from '../components/ui/Button';
-import { SoundToggle } from '../components/ui/SoundToggle';
 import { Toast } from '../components/ui/Toast';
 
 /** Fila de entrega: um cartão por mesa com os itens prontos, para o garçom levar tudo de uma vez. */
@@ -29,7 +28,6 @@ export function DeliveryPage() {
         </h2>
         <LiveBadge live={live} />
         <div className="flex-1" />
-        <SoundToggle testKind="ready" />
         <Button variant={showDelivered ? 'primary' : 'outline'} pressed={showDelivered} onClick={() => setShowDelivered((v) => !v)}>
           <History size={16} /> Entregues hoje ({delivered.length})
         </Button>

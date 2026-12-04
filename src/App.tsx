@@ -4,6 +4,7 @@ import { AppRoutes } from './app/AppRoutes';
 import { navItemFor } from './app/navigation';
 import { StaleCashBanner } from './components/cash/StaleCashBanner';
 import { useOpenCashStatus } from './components/cash/useOpenCashStatus';
+import { GlobalCallAlarm } from './components/comandas/GlobalCallAlarm';
 import { Header } from './components/layout/Header';
 import { Sidebar } from './components/layout/Sidebar';
 import { AuthProvider, useAuth } from './context/AuthContext';
@@ -34,6 +35,7 @@ function Shell() {
           <main id="conteudo" className="flex-1 p-4 sm:p-6 print:p-0">
             <AppRoutes />
           </main>
+          {settings.customer_account.enabled && pathname !== '/comandas' && <GlobalCallAlarm />}
           <footer className="px-6 py-3 text-xs text-zinc-500 dark:text-zinc-400 print:hidden">
             {name === BRAND_NAME ? BRAND_NAME : `${name} • ${BRAND_NAME}`}
           </footer>

@@ -8,7 +8,6 @@ import { useProductionBoard } from '../components/production/useProductionBoard'
 import { useScreenControls } from '../components/production/useScreenControls';
 import { useNow, minutesSince, waitTone, LiveBadge, stageTimer } from '../components/production/shared';
 import { Button } from '../components/ui/Button';
-import { SoundToggle } from '../components/ui/SoundToggle';
 import { Toast } from '../components/ui/Toast';
 import { STAGE_SECTOR_LABELS, type StageSector, type StageStatus } from '../lib/types';
 import type { StageOrder } from '../services/prepService';
@@ -120,7 +119,6 @@ export function ProductionPanelPage({ sector }: { sector: StageSector }) {
               <Monitor size={14} /> Manter ligada
             </Button>
           )}
-          <SoundToggle testKind={sector === 'grill' ? 'new_grill' : 'new_kitchen'} />
         </div>
       </div>
 

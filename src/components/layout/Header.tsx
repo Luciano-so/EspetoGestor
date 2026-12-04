@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { LogOut, Menu } from 'lucide-react';
 import { ConfirmModal } from '../ui/ConfirmModal';
 import { Logo } from '../ui/Logo';
+import { SoundMenu } from './SoundMenu';
 import { ThemeMenu } from './ThemeMenu';
 import { useAuth } from '../../context/AuthContext';
 import type { CashSession } from '../../lib/types';
@@ -35,6 +36,7 @@ export function Header({ onMenuClick, title, openCash }: HeaderProps) {
       </div>
       <div className="flex-1" />
       <div className="flex items-center gap-2 sm:gap-3">
+        <SoundMenu />
         <ThemeMenu />
         <div className="text-right max-w-[7rem] sm:max-w-none">
           <p className="text-sm font-medium leading-tight truncate">{user?.name}</p>

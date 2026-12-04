@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Check, Copy, QrCode, Share2, Smartphone } from 'lucide-react';
 import QRCode from 'qrcode';
-import { Button } from '../ui/Button';
 import { REQUEST_KIND_LABELS, type ServiceRequest } from '../../lib/serviceRequests';
 import { formatCode } from '../../services/accountService';
 import type { Comanda } from '../../lib/types';
@@ -46,38 +45,33 @@ export function CustomerAccessCard({ enabled, comanda, requests, busy, onAct }: 
     try { await navigator.share({ title: 'Sua conta', text: `Acompanhe sua conta (código ${formatCode(code ?? '')})`, url }); } catch { /* cancelado */ }
   }
 
+  const iconBtn = 'inline-flex h-8 w-8 items-center justify-center rounded-full text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-orange-600';
   return (
-    <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/60 p-3 space-y-3">
+    <div className="space-y-1.5">
       {code && (
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          <div>
-            <p className="flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400"><Smartphone size={12} /> Código da conta do cliente</p>
-            <p className="select-all font-mono text-3xl font-black tracking-[0.3em] text-zinc-900 dark:text-white">{formatCode(code)}</p>
-          </div>
-          <div className="ml-auto flex flex-wrap gap-2">
-            <Button size="md" variant="outline" onClick={() => void copy()}>{copied ? <Check size={16} /> : <Copy size={16} />} {copied ? 'Copiado' : 'Copiar link'}</Button>
-            {'share' in navigator && <Button size="md" variant="outline" onClick={() => void share()}><Share2 size={16} /> Enviar</Button>}
-            <Button size="md" variant={showQr ? 'primary' : 'outline'} pressed={showQr} onClick={() => setShowQr(!showQr)}><QrCode size={16} /> QR Code</Button>
-          </div>
+        <div className="flex flex-wrap items-center gap-1.5 text-xs">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-zinc-100 dark:bg-zinc-800 py-0.5 pl-2.5 pr-1 text-zinc-600 dark:text-zinc-300" title="Código da conta do cliente">
+            <Smartphone size={12} /> Conta do cliente
+            <span className="select-all font-mono text-sm font-bold tracking-widest text-zinc-900 dark:text-white">{formatCode(code)}</span>
+            <button type="button" onClick={() => void copy()} className={iconBtn} title={copied ? 'Copiado' : 'Copiar link'} aria-label="Copiar link da conta">{copied ? <Check size={14} /> : <Copy size={14} />}</button>
+            {'share' in navigator && <button type="button" onClick={() => void share()} className={iconBtn} title="Enviar" aria-label="Enviar link da conta"><Share2 size={14} /></button>}
+            <button type="button" onClick={() => setShowQr(!showQr)} aria-pressed={showQr} className={`${iconBtn} ${showQr ? '!bg-orange-100 !text-orange-600 dark:!bg-orange-500/20' : ''}`} title="QR Code" aria-label="Mostrar QR Code"><QrCode size={14} /></button>
+          </span>
         </div>
       )}
       {showQr && code && (
-        <div className="flex flex-col items-center gap-1 rounded-lg bg-white p-3">
-          {qr ? <img src={qr} alt={`QR Code da conta ${formatCode(code)}`} width={220} height={220} /> : <div className="h-[220px] w-[220px]" />}
-          <p className="text-xs text-zinc-600">Aponte a câmera do celular para ver a conta</p>
+        <div className="inline-flex flex-col items-center gap-1 rounded-lg bg-white p-2 ring-1 ring-zinc-200">
+          {qr ? <img src={qr} alt={`QR Code da conta ${formatCode(code)}`} width={160} height={160} /> : <div className="h-[160px] w-[160px]" />}
+          <p className="text-[11px] text-zinc-600">Aponte a câmera para ver a conta</p>
         </div>
       )}
-      {requests.length > 0 && (
-        <ul className="space-y-2">
-          {requests.map((r) => (
-            <li key={r.id} className="flex flex-wrap items-center gap-2 rounded-lg bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/30 px-3 py-2">
-              <span className="text-sm font-bold text-red-700 dark:text-red-300">{REQUEST_KIND_LABELS[r.kind]}</span>
-              <span className="text-xs text-zinc-600 dark:text-zinc-300">{r.status === 'pending' ? 'pendente' : `em atendimento${r.started_by_name ? ` · ${r.started_by_name}` : ''}`}</span>
-              <div className="ml-auto"><RequestActions request={r} busy={busy.has(r.id)} onAct={onAct} /></div>
-            </li>
-          ))}
-        </ul>
-      )}
+      {requests.map((r) => (
+        <div key={r.id} className="flex flex-wrap items-center gap-2 rounded-lg bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/30 px-2.5 py-1.5">
+          <span className="text-xs font-bold text-red-700 dark:text-red-300">{REQUEST_KIND_LABELS[r.kind]}</span>
+          <span className="text-xs text-zinc-600 dark:text-zinc-300">{r.status === 'pending' ? 'pendente' : `em atendimento${r.started_by_name ? ` · ${r.started_by_name}` : ''}`}</span>
+          <div className="ml-auto"><RequestActions request={r} busy={busy.has(r.id)} onAct={onAct} /></div>
+        </div>
+      ))}
     </div>
   );
 }
