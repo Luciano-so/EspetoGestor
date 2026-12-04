@@ -11,3 +11,6 @@ interface ImportMeta {
 
 /** Migrations existentes em supabase/migrations no momento do build (definido em vite.config.ts). */
 declare const __MIGRATIONS__: string[];
+
+/** Versão do build (definida em vite.config.ts). */
+declare const __BUILD__: { version: string; commit: string; builtAt: string; env: string };

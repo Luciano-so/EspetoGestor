@@ -3,6 +3,7 @@ import { CheckCircle2, Circle, Database, Loader2, RefreshCw } from 'lucide-react
 import { Button } from '../ui/Button';
 import { getMigrationStatus, type MigrationStatus } from '../../services/migrationService';
 import { SettingsCard } from './SettingsCard';
+import { APP_COMMIT, builtAtLabel, versionLabel } from '../../lib/appVersion';
 
 /** Quais migrations do projeto já rodaram no banco e quais estão pendentes. */
 export function MigrationStatusCard() {
@@ -21,7 +22,14 @@ export function MigrationStatusCard() {
   const done = status ? status.expected.length - status.pending.length : 0;
 
   return (
-    <SettingsCard title="Versão do banco (migrations)" icon={<Database size={18} className="text-orange-500" />}>
+    <SettingsCard title="Versão do sistema" icon={<Database size={18} className="text-orange-500" />}>
+      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
+        <dt className="text-zinc-500 dark:text-zinc-400">Aplicação</dt>
+        <dd className="font-mono font-semibold text-zinc-900 dark:text-white">{versionLabel}</dd>
+        <dt className="text-zinc-500 dark:text-zinc-400">Publicado em</dt>
+        <dd className="text-zinc-800 dark:text-zinc-200">{builtAtLabel()}{APP_COMMIT && <span className="ml-2 font-mono text-xs text-zinc-500">commit {APP_COMMIT}</span>}</dd>
+      </dl>
+      <p className="text-xs font-semibold uppercase tracking-wide text-zinc-500 pt-1">Banco de dados (migrations)</p>
       {!status ? (
         <div className="flex items-center text-sm text-zinc-500 dark:text-zinc-400"><Loader2 className="animate-spin mr-2" size={16} /> Verificando…</div>
       ) : !status.checkable ? (

@@ -2,6 +2,7 @@ import { BookOpen, ExternalLink, LogOut, X } from 'lucide-react';
 import { NavLink } from 'react-router-dom';
 import { NAV_ITEMS } from '../../app/navigation';
 import { useAuth } from '../../context/AuthContext';
+import { versionDetails, versionLabel } from '../../lib/appVersion';
 import { Logo } from '../ui/Logo';
 
 interface SidebarProps {
@@ -64,6 +65,9 @@ export function Sidebar({ open, onClose, onSignOut }: SidebarProps) {
           <LogOut size={18} />
           Sair
         </button>
+        <p className="mt-2 px-3 text-[11px] text-zinc-500 tabular-nums" title={versionDetails()}>
+          {versionLabel}
+        </p>
       </div>
     </div>
   );
