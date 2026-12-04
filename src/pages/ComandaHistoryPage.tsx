@@ -39,7 +39,7 @@ const EVENT_STYLE: Record<string, { icon: typeof Plus; cls: string }> = {
 
 function rowTotal(c: ComandaHistoryRow): number {
   if (c.sales) return Number(c.sales.total);
-  return (c.comanda_items ?? []).reduce((s, i) => s + Number(i.total), 0);
+  return (c.comanda_items ?? []).filter((i) => i.prep_status !== 'draft').reduce((s, i) => s + Number(i.total), 0);
 }
 
 export function ComandaHistoryPage() {
@@ -163,7 +163,7 @@ export function ComandaHistoryPage() {
               <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800 text-zinc-800 dark:text-zinc-200">
                 {visible.map((c) => {
                   const st = STATUS_LABEL[c.status] ?? STATUS_LABEL.closed;
-                  const qty = (c.comanda_items ?? []).reduce((s, i) => s + Number(i.quantity), 0);
+                  const qty = (c.comanda_items ?? []).filter((i) => i.prep_status !== 'draft').reduce((s, i) => s + Number(i.quantity), 0);
                   return (
                     <tr key={c.id} onClick={() => openDetail(c)}
                       className="cursor-pointer hover:bg-orange-50 dark:hover:bg-orange-500/5">

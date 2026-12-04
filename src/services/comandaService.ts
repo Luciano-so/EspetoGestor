@@ -202,7 +202,7 @@ export async function listComandaHistory(input: {
   end.setDate(end.getDate() + 1);
   let query = supabase
     .from('comandas')
-    .select('*, dining_tables(number), customers(id, name, phone, loyalty_stamps), sales(total, payments, created_at, subtotal, service_fee, discount, delivery_fee), comanda_items(quantity, total), app_users!comandas_opened_by_fkey(name)')
+    .select('*, dining_tables(number), customers(id, name, phone, loyalty_stamps), sales(total, payments, created_at, subtotal, service_fee, discount, delivery_fee), comanda_items(quantity, total, prep_status), app_users!comandas_opened_by_fkey(name)')
     .gte('opened_at', start.toISOString())
     .lt('opened_at', end.toISOString())
     .order('opened_at', { ascending: false })
@@ -217,7 +217,8 @@ export async function listComandaHistory(input: {
 
 export async function getComandaLog(comandaId: string): Promise<{ items: ComandaItem[]; events: ComandaEvent[] }> {
   const [itemsRes, eventsRes] = await Promise.all([
-    supabase.from('comanda_items').select('*').eq('comanda_id', comandaId).order('created_at'),
+    // Itens não enviados (rascunho) não entram no histórico
+    supabase.from('comanda_items').select('*').eq('comanda_id', comandaId).neq('prep_status', 'draft').order('created_at'),
     supabase.from('comanda_events').select('*').eq('comanda_id', comandaId).order('created_at', { ascending: false }),
   ]);
   if (itemsRes.error) throw new Error('Erro ao carregar itens: ' + itemsRes.error.message);
