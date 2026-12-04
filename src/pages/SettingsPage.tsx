@@ -4,6 +4,7 @@ import { AccountSection } from '../components/settings/AccountSection';
 import { ClientErrorsPanel } from '../components/settings/ClientErrorsPanel';
 import { LoyaltySection } from '../components/settings/LoyaltySection';
 import { MenuLinkCard } from '../components/settings/MenuLinkCard';
+import { MigrationStatusCard } from '../components/settings/MigrationStatusCard';
 import { PaymentMethodsEditor } from '../components/settings/PaymentMethodsEditor';
 import { QrOrderingSection } from '../components/settings/QrOrderingSection';
 import { ReceiptSection } from '../components/settings/ReceiptSection';
@@ -86,6 +87,7 @@ export function SettingsPage() {
       </SettingsCard>
 
       <AccountSection onNotify={notify} />
+      {isAdmin && <MigrationStatusCard />}
       {isAdmin && <ClientErrorsPanel onNotify={notify} />}
 
       <p className="text-xs text-zinc-500 dark:text-zinc-400">EspetoGestor — dados de demonstração podem existir nas tabelas de produtos e mesas.</p>

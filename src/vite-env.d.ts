@@ -8,3 +8,6 @@ interface ImportMetaEnv {
 interface ImportMeta {
   readonly env: ImportMetaEnv;
 }
+
+/** Migrations existentes em supabase/migrations no momento do build (definido em vite.config.ts). */
+declare const __MIGRATIONS__: string[];
