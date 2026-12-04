@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+﻿import { useEffect, useState } from 'react';
 import { Loader2, Plus, Search, Star, Phone, Pencil, Trash2, Gift, Cake } from 'lucide-react';
 import { Button } from '../components/ui/Button';
 import { Input, Textarea } from '../components/ui/Input';
@@ -7,9 +7,9 @@ import { Toast, type ToastState } from '../components/ui/Toast';
 import { formatPhone } from '../components/customers/CustomerPicker';
 import { formatCurrency, formatDateTime } from '../lib/format';
 import { useAuth } from '../context/AuthContext';
-import { DEFAULT_LOYALTY, deactivateCustomer, getCustomerHistory, listCustomers, saveCustomer } from '../services/customerService';
-import { getSetting } from '../services/settingsService';
-import type { Customer, LoyaltyConfig, LoyaltyTransaction } from '../lib/types';
+import { deactivateCustomer, getCustomerHistory, listCustomers, saveCustomer } from '../services/customerService';
+import { useSettings } from '../context/SettingsContext';
+import type { Customer, LoyaltyTransaction } from '../lib/types';
 
 type Hist = Awaited<ReturnType<typeof getCustomerHistory>>;
 
@@ -19,7 +19,8 @@ export function CustomersPage() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [toast, setToast] = useState<ToastState | null>(null);
-  const [loyalty, setLoyalty] = useState<LoyaltyConfig>(DEFAULT_LOYALTY);
+  const { settings } = useSettings();
+  const loyalty = settings.loyalty;
 
   const [editing, setEditing] = useState<Partial<Customer> | null>(null);
   const [saving, setSaving] = useState(false);
@@ -36,9 +37,6 @@ export function CustomersPage() {
     }
   }
 
-  useEffect(() => {
-    getSetting<LoyaltyConfig>('loyalty').then((v) => v && setLoyalty({ ...DEFAULT_LOYALTY, ...v }));
-  }, []);
   useEffect(() => {
     const t = setTimeout(() => load(search), 250);
     return () => clearTimeout(t);

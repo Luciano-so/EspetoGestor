@@ -14,10 +14,9 @@ export function formatTime(iso: string | null | undefined): string {
   return new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 }
 
+/** Data de hoje no fuso local (YYYY-MM-DD). */
 export function todayLocalDate(): string {
   const d = new Date();
-  const isSameDay = (a: Date, b: Date) =>
-    a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
-  const today = new Date();
-  return isSameDay(d, today) ? d.toISOString().slice(0, 10) : d.toISOString().slice(0, 10);
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }

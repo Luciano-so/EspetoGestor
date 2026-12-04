@@ -19,8 +19,6 @@ export async function updateSide(id: string, patch: Partial<Pick<Side, 'name' | 
 
 /** Remove do catálogo e desvincula das variações (pedidos já lançados guardam a própria cópia). */
 export async function removeSide(id: string): Promise<void> {
-  const { error: e1 } = await supabase.from('variation_template_sides').delete().eq('side_id', id);
-  if (e1) throw new Error('Erro ao remover: ' + e1.message);
-  const { error } = await supabase.from('sides').update({ active: false }).eq('id', id);
+  const { error } = await supabase.rpc('remove_side', { p_id: id });
   if (error) throw new Error('Erro ao remover: ' + error.message);
 }

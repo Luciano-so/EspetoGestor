@@ -1,5 +1,5 @@
-import { supabase } from '../lib/supabase';
-import type { Customer, LoyaltyConfig, LoyaltyTransaction } from '../lib/types';
+﻿import { supabase } from '../lib/supabase';
+import type { Customer, LoyaltyTransaction } from '../lib/types';
 
 export async function listCustomers(search = ''): Promise<Customer[]> {
   let q = supabase.from('customers').select('*').eq('active', true).order('name').limit(300);
@@ -58,4 +58,3 @@ export async function getCustomerHistory(id: string): Promise<{
   return { loyalty: (l.data ?? []) as LoyaltyTransaction[], comandas: (c.data ?? []) as never };
 }
 
-export const DEFAULT_LOYALTY: LoyaltyConfig = { enabled: true, category: 'Espetinho', stamps_needed: 10, reward_variant: 'Avulso' };

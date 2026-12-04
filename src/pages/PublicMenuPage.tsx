@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Flame, Search, Loader2, X } from 'lucide-react';
+import { Logo } from '../components/ui/Logo';
+import { Search, Loader2, X } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { formatCurrency } from '../lib/format';
 
@@ -124,9 +125,7 @@ export function PublicMenuPage() {
       <header className="relative overflow-hidden bg-zinc-950 text-white">
         <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(234,88,12,0.45),transparent_65%)]" aria-hidden />
         <div className="relative mx-auto max-w-2xl px-4 pt-10 pb-6 text-center">
-          <span className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-orange-600 shadow-lg shadow-orange-900/40">
-            <Flame size={26} />
-          </span>
+          <Logo size={96} className="mx-auto mb-3 shadow-lg shadow-orange-900/40" />
           <h1 className="text-3xl font-bold tracking-tight" style={{ fontFamily: "'Barlow Condensed', 'Barlow', sans-serif" }}>
             {menu.establishment}
           </h1>

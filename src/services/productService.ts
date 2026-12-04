@@ -128,12 +128,10 @@ export async function updateProduct(id: string, updates: Partial<Product>): Prom
 
 export async function setProductOptions(productId: string, labels: string[]): Promise<void> {
   const clean = Array.from(new Set(labels.map((l) => l.trim()).filter(Boolean)));
-  const { error: delError } = await supabase.from('product_options').delete().eq('product_id', productId);
-  if (delError) throw new Error('Erro ao salvar opções: ' + delError.message);
-  if (clean.length === 0) return;
-  const { error } = await supabase
-    .from('product_options')
-    .insert(clean.map((label, i) => ({ product_id: productId, label, sort_order: i })));
+  const { error } = await supabase.rpc('replace_children', {
+    p_table: 'product_options', p_key: 'product_id', p_parent: productId,
+    p_rows: clean.map((label, i) => ({ label, sort_order: i })),
+  });
   if (error) throw new Error('Erro ao salvar opções: ' + error.message);
 }
 
@@ -141,15 +139,12 @@ export async function setProductVariants(
   productId: string,
   variants: { name: string; price: number; prep_flow: string | null; template_id?: string | null; description: string | null; prep_minutes_grill?: number | null; prep_minutes_kitchen?: number | null }[],
 ): Promise<void> {
-  const { error: delError } = await supabase.from('product_variants').delete().eq('product_id', productId);
-  if (delError) throw new Error('Erro ao salvar variações: ' + delError.message);
-  if (variants.length === 0) return;
-  const { error } = await supabase
-    .from('product_variants')
-    .insert(variants.map((v, i) => ({ product_id: productId, name: v.name, price: v.price, prep_flow: v.prep_flow, template_id: v.template_id ?? null, description: v.description, prep_minutes_grill: v.prep_minutes_grill ?? null, prep_minutes_kitchen: v.prep_minutes_kitchen ?? null, sort_order: i })));
+  const { error } = await supabase.rpc('replace_children', {
+    p_table: 'product_variants', p_key: 'product_id', p_parent: productId,
+    p_rows: variants.map((v, i) => ({ name: v.name, price: v.price, prep_flow: v.prep_flow, template_id: v.template_id ?? null, description: v.description, prep_minutes_grill: v.prep_minutes_grill ?? null, prep_minutes_kitchen: v.prep_minutes_kitchen ?? null, sort_order: i })),
+  });
   if (error) throw new Error('Erro ao salvar variações: ' + error.message);
 }
-
 export async function softDeleteProduct(id: string): Promise<void> {
   const { error } = await supabase
     .from('products')

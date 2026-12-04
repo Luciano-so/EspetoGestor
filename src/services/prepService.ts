@@ -121,6 +121,7 @@ export async function cancelItemUnits(itemId: string, quantity: number, reason: 
 /** Assina mudanças de produção (itens, etapas e comandas) e chama onChange — agrupando rajadas. */
 export function subscribeProduction(name: string, onChange: () => void, onStatus: (live: boolean) => void): () => void {
   let timer: number | undefined;
+  let live = false;
   const fire = () => {
     window.clearTimeout(timer);
     timer = window.setTimeout(onChange, 300);
@@ -131,8 +132,10 @@ export function subscribeProduction(name: string, onChange: () => void, onStatus
     .on('postgres_changes', { event: '*', schema: 'public', table: 'comanda_items' }, fire)
     .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'comandas' }, fire)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'production_alerts' }, fire)
-    .subscribe((status) => onStatus(status === 'SUBSCRIBED'));
-  const poll = window.setInterval(onChange, 20000);
+    .subscribe((status) => { live = status === 'SUBSCRIBED'; onStatus(live); });
+  // Com o tempo real ativo, a atualização periódica é só uma rede de segurança (a cada 2 min); sem ele, a cada 20 s.
+  let ticks = 0;
+  const poll = window.setInterval(() => { if (!live || ++ticks % 6 === 0) onChange(); }, 20000);
   const onFocus = () => onChange();
   window.addEventListener('focus', onFocus);
   return () => {

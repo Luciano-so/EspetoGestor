@@ -58,14 +58,9 @@ export async function saveTemplate(id: string | null, input: Omit<VariationTempl
 
 /** Exclusão lógica: some das listas, produtos que usam ficam sem acompanhamentos; pedidos antigos não mudam. */
 export async function deleteTemplate(id: string): Promise<void> {
-  const { error: e1 } = await supabase.from('product_variants').update({ template_id: null }).eq('template_id', id);
-  if (e1) throw new Error('Erro ao remover: ' + e1.message);
-  const { error: e2 } = await supabase.from('products').update({ template_id: null }).eq('template_id', id);
-  if (e2) throw new Error('Erro ao remover: ' + e2.message);
-  const { error } = await supabase.from('variation_templates').update({ deleted_at: new Date().toISOString(), active: false }).eq('id', id);
+  const { error } = await supabase.rpc('delete_variation_template', { p_id: id });
   if (error) throw new Error('Erro ao remover: ' + error.message);
 }
-
 /* ---------- Grupos de opções (ponto da carne) ---------- */
 
 export async function listOptionGroups(includeInactive = true): Promise<OptionGroup[]> {
@@ -105,12 +100,9 @@ export async function saveOptionGroup(id: string | null, input: Omit<OptionGroup
 }
 
 export async function deleteOptionGroup(id: string): Promise<void> {
-  const { error: e1 } = await supabase.from('products').update({ option_group_id: null }).eq('option_group_id', id);
-  if (e1) throw new Error('Erro ao remover: ' + e1.message);
-  const { error } = await supabase.from('option_groups').update({ deleted_at: new Date().toISOString(), active: false }).eq('id', id);
+  const { error } = await supabase.rpc('delete_option_group', { p_id: id });
   if (error) throw new Error('Erro ao remover: ' + error.message);
 }
-
 /* ---------- util ---------- */
 
 function dup(msg: string, what: string): string {
@@ -119,9 +111,6 @@ function dup(msg: string, what: string): string {
 }
 
 async function replaceChildren(table: string, key: string, parentId: string, rows: Record<string, unknown>[]): Promise<void> {
-  const { error: delError } = await supabase.from(table).delete().eq(key, parentId);
-  if (delError) throw new Error('Erro ao salvar: ' + delError.message);
-  if (rows.length === 0) return;
-  const { error } = await supabase.from(table).insert(rows.map((r) => ({ ...r, [key]: parentId })));
+  const { error } = await supabase.rpc('replace_children', { p_table: table, p_key: key, p_parent: parentId, p_rows: rows });
   if (error) throw new Error('Erro ao salvar: ' + error.message);
 }

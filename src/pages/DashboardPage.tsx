@@ -39,8 +39,9 @@ export function DashboardPage() {
       setError(null);
 
       const [salesRes, comandasRes, lowStockRes, sessionRes] = await Promise.all([
-        supabase.from('sales').select('*').gte('created_at', today),
-        supabase.from('comandas').select('id, status, closed_at, opened_at'),
+        supabase.from('sales').select('total, payments').gte('created_at', today),
+        supabase.from('comandas').select('id, status, closed_at, opened_at')
+          .or(`status.in.(open,awaiting_payment),closed_at.gte.${today}`),
         supabase
           .from('products')
           .select('id, name, current_stock, min_stock, unit')

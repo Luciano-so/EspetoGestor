@@ -3,7 +3,8 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.57.4';
 
 const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
+  // Defina ALLOWED_ORIGIN (ex.: https://app.seudominio.com) nos secrets da função para restringir o acesso.
+  'Access-Control-Allow-Origin': Deno.env.get('ALLOWED_ORIGIN') ?? '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 };

@@ -1,5 +1,7 @@
 import { useState, type FormEvent } from 'react';
-import { Flame, Eye, EyeOff, Loader2 } from 'lucide-react';
+import { Logo } from '../components/ui/Logo';
+import { Button } from '../components/ui/Button';
+import { Eye, EyeOff, Loader2 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
 export function LoginPage() {
@@ -43,9 +45,7 @@ export function LoginPage() {
         }}
       >
         <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-lg bg-gradient-to-br from-orange-500 to-orange-600 flex items-center justify-center">
-            <Flame size={20} className="text-white" />
-          </div>
+          <Logo size={56} />
           <span className="text-2xl font-bold" style={display}>EspetoGestor</span>
         </div>
 
@@ -107,14 +107,10 @@ export function LoginPage() {
             </div>
           )}
 
-          <button
-            type="submit"
-            disabled={!canSubmit}
-            className="w-full flex items-center justify-center gap-2 rounded-lg bg-orange-600 hover:bg-orange-700 py-3 text-base font-semibold text-white shadow-sm transition-colors disabled:bg-orange-300 disabled:cursor-not-allowed"
-          >
+          <Button type="submit" size="lg" disabled={!canSubmit} className="w-full">
             {loading && <Loader2 size={16} className="animate-spin" />}
             Entrar
-          </button>
+          </Button>
         </form>
       </main>
     </div>

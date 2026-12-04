@@ -4,7 +4,8 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.57.4';
 
 const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
+  // Defina ALLOWED_ORIGIN (ex.: https://app.seudominio.com) nos secrets da função para restringir o acesso.
+  'Access-Control-Allow-Origin': Deno.env.get('ALLOWED_ORIGIN') ?? '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 };
@@ -16,6 +17,8 @@ function json(body: unknown, status = 200): Response {
   });
 }
 
+const MAX_FAILURES = Number(Deno.env.get('LOGIN_MAX_FAILURES') ?? 8);
+const WINDOW_MIN = Number(Deno.env.get('LOGIN_WINDOW_MINUTES') ?? 10);
 const GENERIC_ERROR = 'Usuário ou senha inválidos';
 
 Deno.serve(async (req) => {
@@ -38,6 +41,12 @@ Deno.serve(async (req) => {
     auth: { persistSession: false },
   });
 
+  // Limite de tentativas: muitas falhas recentes para o mesmo login bloqueiam temporariamente.
+  const since = new Date(Date.now() - WINDOW_MIN * 60_000).toISOString();
+  const { count: failures } = await admin.from('user_access_logs').select('id', { count: 'exact', head: true })
+    .eq('event', 'login_failed').eq('login', login).gte('created_at', since);
+  if ((failures ?? 0) >= MAX_FAILURES) return json({ error: 'Muitas tentativas. Aguarde alguns minutos e tente novamente.' }, 429);
+
   let email = login;
   if (!login.includes('@')) {
     const { data } = await admin
@@ -51,7 +60,17 @@ Deno.serve(async (req) => {
 
   const anon = createClient(url, Deno.env.get('SUPABASE_ANON_KEY')!, { auth: { persistSession: false } });
   const { data, error } = await anon.auth.signInWithPassword({ email, password });
-  if (error || !data.session) return json({ error: GENERIC_ERROR }, 401);
+  if (error || !data.session) {
+    // O próprio servidor registra a falha (não depende do navegador) e alimenta o limite de tentativas.
+    const ip = (req.headers.get('x-forwarded-for') ?? '').split(',')[0].trim() || null;
+    await admin.from('user_access_logs').insert({
+      login: login.slice(0, 80),
+      event: 'login_failed',
+      ip,
+      user_agent: (req.headers.get('user-agent') ?? '').slice(0, 400) || null,
+    });
+    return json({ error: GENERIC_ERROR }, 401);
+  }
 
   const { data: profile } = await admin.from('app_users').select('active').eq('id', data.user.id).maybeSingle();
   if (!profile?.active) return json({ error: 'Usuário inativo. Contate o administrador.' }, 403);

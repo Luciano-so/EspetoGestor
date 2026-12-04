@@ -253,7 +253,7 @@ export interface Bill {
 export function computeBill(c: Comanda | null, items: Pick<ComandaItem, 'total' | 'prep_status'>[]): Bill {
   const subtotal = round2(items.filter((i) => i.prep_status !== 'draft').reduce((a, i) => a + Number(i.total), 0));
   const enabled = !!c?.service_fee_enabled;
-  const pct = Number(c?.service_fee_percent ?? 10);
+  const pct = Number(c?.service_fee_percent ?? 0);
   const serviceFee = enabled ? round2((subtotal * pct) / 100) : 0;
   const deliveryFee = Number(c?.delivery_fee ?? 0);
   const discount = Math.min(Number(c?.discount_amount ?? 0), subtotal + serviceFee + deliveryFee);

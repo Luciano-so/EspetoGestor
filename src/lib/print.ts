@@ -3,8 +3,11 @@ import { sidesChanges } from './sides';
 import { formatCurrency } from './format';
 import type { Bill } from '../services/comandaService';
 import { PAYMENT_METHOD_LABELS, type PaymentMethod } from './types';
+import { DEFAULT_SETTINGS, type AppSettings } from './appSettings';
 
-/** Impressão em bobina 80mm (térmica) via janela de impressão do navegador. */
+type ReceiptConfig = AppSettings['receipt'];
+
+/** Impressão em bobina térmica (58 ou 80 mm, conforme as configurações) via janela de impressão do navegador. */
 
 const AUTO_TICKET_KEY = 'espeto.print.autoTicket';
 
@@ -15,14 +18,22 @@ export function setAutoPrintTicket(on: boolean): void {
   try { localStorage.setItem(AUTO_TICKET_KEY, on ? '1' : '0'); } catch { /* sem armazenamento */ }
 }
 
+let receipt: ReceiptConfig = DEFAULT_SETTINGS.receipt;
+let paperWidth: number = receipt.paper_width_mm;
+/** Cabeçalho, rodapé e largura do papel das próximas impressões (chamado quando as configurações carregam). */
+export function setReceiptConfig(cfg: ReceiptConfig): void {
+  receipt = cfg;
+  paperWidth = cfg.paper_width_mm === 58 ? 58 : 80;
+}
+
 function esc(s: unknown): string {
   return String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 }
 
-const CSS = `
-  @page { size: 80mm auto; margin: 3mm; }
+const baseCss = (mm: number) => `
+  @page { size: ${mm}mm auto; margin: 3mm; }
   * { box-sizing: border-box; }
-  body { font-family: 'Courier New', monospace; font-size: 12px; color: #000; width: 74mm; margin: 0; }
+  body { font-family: 'Courier New', monospace; font-size: 12px; color: #000; width: ${mm - 6}mm; margin: 0; }
   h1 { font-size: 16px; text-align: center; margin: 0 0 2px; }
   h2 { font-size: 20px; text-align: center; margin: 4px 0; }
   .c { text-align: center; }
@@ -39,7 +50,7 @@ const CSS = `
   .qr img { width: 56mm; height: 56mm; }
 `;
 
-function printHtml(title: string, body: string, css = CSS): void {
+function printHtml(title: string, body: string, css = baseCss(paperWidth)): void {
   const iframe = document.createElement('iframe');
   iframe.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
   document.body.appendChild(iframe);
@@ -98,11 +109,14 @@ function groupItems(items: PrintItem[]): PrintItem[] {
 }
 
 function billBlock(establishment: string, label: string, customer: string | null | undefined, items: PrintItem[], bill: Bill): string {
+  const r = receipt;
   const rows = groupItems(items).map((i) => `
     <tr><td class="q">${esc(i.quantity)}x</td><td>${esc(i.product_name)}${i.is_courtesy ? ' (cortesia)' : ''}</td><td class="r">${formatCurrency(i.total ?? 0)}</td></tr>`).join('');
   const line = (k: string, v: string) => `<tr><td colspan="2">${k}</td><td class="r">${v}</td></tr>`;
   return `
     <h1>${esc(establishment)}</h1>
+    ${r.header ? `<p class="c muted">${esc(r.header)}</p>` : ''}
+    ${[r.document, r.address, r.phone].filter(Boolean).map((x) => `<p class="c muted">${esc(x)}</p>`).join('')}
     <p class="c"><b>${esc(label)}</b>${customer ? ` — ${esc(customer)}` : ''}</p>
     <p class="c muted">${now()}</p><hr>
     <table>${rows}</table><hr>
@@ -128,7 +142,7 @@ export function printReceipt(input: {
   const pays = input.payments.map((p) => `<tr><td colspan="2">${esc(PAYMENT_METHOD_LABELS[p.method])}</td><td class="r">${formatCurrency(p.amount)}</td></tr>`).join('');
   printHtml('Recibo', `${billBlock(input.establishment, input.label, input.customer, input.items, input.bill)}
     <hr><table>${pays}${input.change && input.change > 0 ? `<tr><td colspan="2">Troco</td><td class="r">${formatCurrency(input.change)}</td></tr>` : ''}</table>
-    <hr><p class="c">Obrigado pela preferência!</p><p class="c muted">Recibo sem valor fiscal</p>`);
+    <hr>${receipt.footer ? `<p class="c">${esc(receipt.footer)}</p>` : ''}<p class="c muted">Recibo sem valor fiscal</p>`);
 }
 
 /** Folha com o QR Code de cada mesa (para recortar e colar na mesa). */

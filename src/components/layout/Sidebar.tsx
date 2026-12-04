@@ -3,6 +3,7 @@ import {
   Users, Settings, LogOut, Flame, X, ScrollText, ChefHat, Truck, BookOpen, ExternalLink, Contact, Salad,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { Logo } from '../ui/Logo';
 
 export type PageKey =
   | 'dashboard' | 'comandas' | 'grill' | 'kitchen' | 'delivery' | 'history' | 'cash' | 'products' | 'sides' | 'stock'
@@ -46,9 +47,7 @@ export function Sidebar({ page, onNavigate, open, onClose, onSignOut }: SidebarP
   const content = (
     <div className="flex flex-col h-full bg-zinc-900 text-zinc-300">
       <div className="flex items-center gap-2.5 px-5 py-5">
-        <div className="w-9 h-9 rounded-xl bg-orange-600 flex items-center justify-center">
-          <Flame size={20} className="text-white" />
-        </div>
+        <Logo size={40} />
         <div>
           <p className="text-white font-bold leading-tight">EspetoGestor</p>
           <p className="text-xs text-zinc-500">Gestão de espetaria</p>

@@ -14,7 +14,7 @@ export async function signIn(login: string, password: string): Promise<AppUser> 
     { body: { login: login.trim(), password } },
   );
   if (error || !data?.access_token || !data.refresh_token) {
-    void logFailedLogin(login);
+    // A falha é registrada pela própria Edge Function.
     throw new Error(await functionErrorMessage(error, data?.error ?? 'Usuário ou senha inválidos'));
   }
   const { data: sessionData, error: sessionError } = await supabase.auth.setSession({

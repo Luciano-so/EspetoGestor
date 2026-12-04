@@ -1,4 +1,4 @@
-import { Flame } from 'lucide-react';
+import { Logo } from '../ui/Logo';
 import { useAuth } from '../../context/AuthContext';
 import { LogOut, Menu, Sun, Moon, Monitor } from 'lucide-react';
 import { useTheme, type ThemePreference } from '../../lib/theme';
@@ -28,7 +28,7 @@ export function Header({ onMenuClick, title }: HeaderProps) {
         <Menu size={22} />
       </button>
       <div className="flex items-center gap-2 min-w-0">
-        <Flame size={22} className="text-orange-500 shrink-0" />
+        <Logo size={28} />
         <h1 className="text-base sm:text-lg font-semibold truncate">{title}</h1>
       </div>
       <div className="flex-1" />

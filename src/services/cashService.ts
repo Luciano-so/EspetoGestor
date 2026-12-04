@@ -125,18 +125,8 @@ export async function closeCashSession(input: {
   expectedAmount: number;
   userId: string;
 }): Promise<{ difference: number }> {
-  const difference = Number((input.countedAmount - input.expectedAmount).toFixed(2));
-  const { error } = await supabase
-    .from('cash_sessions')
-    .update({
-      status: 'closed',
-      closing_amount: input.countedAmount,
-      expected_amount: input.expectedAmount,
-      difference,
-      closed_by: input.userId,
-      closed_at: new Date().toISOString(),
-    })
-    .eq('id', input.sessionId);
+  const { data, error } = await supabase.rpc('close_cash_session', { p_session_id: input.sessionId, p_counted: input.countedAmount });
   if (error) throw new Error('Erro ao fechar caixa: ' + error.message);
+  const difference = Number((data as { difference: number }).difference);
   return { difference };
 }

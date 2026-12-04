@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Flame, Loader2, Minus, Plus, ShoppingCart, X, CheckCircle2, Search } from 'lucide-react';
+import { Logo } from '../components/ui/Logo';
+import { Loader2, Minus, Plus, ShoppingCart, X, CheckCircle2, Search } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { formatCurrency } from '../lib/format';
 
 interface MenuVariant { name: string; price: number; description: string | null }
 interface MenuProduct { id: string; name: string; description: string | null; price: number; out_of_stock?: boolean; variants: MenuVariant[]; options: string[] }
 interface Menu { establishment: string; categories: { name: string; products: MenuProduct[] }[] }
-interface TableInfo { table_number: number; establishment: string; has_open_comanda: boolean }
+interface TableInfo { table_number: number; establishment: string; has_open_comanda: boolean; ordering_enabled?: boolean }
 interface CartLine { key: string; product: MenuProduct; variant: MenuVariant | null; option: string | null; notes: string; quantity: number }
 
 const CATEGORY_TITLES: Record<string, string> = { Espetinho: 'Espetinhos', Bebida: 'Bebidas', Suco: 'Sucos', Sobremesa: 'Sobremesas' };
@@ -72,6 +73,7 @@ export function PublicOrderPage({ token }: { token: string }) {
   }
 
   async function send() {
+    if (sending) return;
     setSending(true);
     setSendError(null);
     try { localStorage.setItem(NAME_KEY, name.trim()); } catch { /* ok */ }
@@ -98,13 +100,16 @@ export function PublicOrderPage({ token }: { token: string }) {
     <div className="min-h-screen bg-stone-100 text-zinc-900 pb-28">
       <header className="bg-zinc-950 text-white">
         <div className="mx-auto max-w-2xl px-4 py-5 flex items-center gap-3">
-          <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-orange-600"><Flame size={24} /></span>
+          <Logo size={48} />
           <div>
             <h1 className="text-xl font-bold leading-tight">{menu.establishment}</h1>
             <p className="text-sm text-zinc-400">Mesa {table.table_number} · faça seu pedido</p>
           </div>
         </div>
       </header>
+      {table.ordering_enabled === false && (
+        <div className="bg-amber-100 text-amber-900 text-sm text-center px-4 py-2">Os pedidos pelo celular estão pausados no momento. Chame o garçom.</div>
+      )}
 
       {done !== null && (
         <div className="mx-auto max-w-2xl px-4 pt-4">

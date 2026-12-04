@@ -1,22 +1,26 @@
-import { useEffect, useState } from 'react';
+﻿import { lazy, Suspense, useState, type ComponentType } from 'react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { Sidebar, type PageKey } from './components/layout/Sidebar';
 import { Header } from './components/layout/Header';
 import { LoginPage } from './pages/LoginPage';
-import { DashboardPage } from './pages/DashboardPage';
-import { ComandasPage } from './pages/ComandasPage';
-import { ComandaHistoryPage } from './pages/ComandaHistoryPage';
-import { ProductionPanelPage } from './pages/ProductionPanelPage';
-import { DeliveryPage } from './pages/DeliveryPage';
-import { CashPage } from './pages/CashPage';
-import { ProductsPage } from './pages/ProductsPage';
-import { ProductConfigPage } from './pages/ProductConfigPage';
-import { StockPage } from './pages/StockPage';
-import { ReportsPage } from './pages/ReportsPage';
-import { UsersPage } from './pages/UsersPage';
-import { CustomersPage } from './pages/CustomersPage';
-import { SettingsPage } from './pages/SettingsPage';
-import { getSetting } from './services/settingsService';
+import { SettingsProvider, useSettings } from './context/SettingsContext';
+import { BRAND_NAME } from './lib/appSettings';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const lazyPage = <K extends string>(load: () => Promise<Record<K, ComponentType<any>>>, name: K) => lazy(() => load().then((m) => ({ default: m[name] })));
+const DashboardPage = lazyPage(() => import('./pages/DashboardPage'), 'DashboardPage');
+const ComandasPage = lazyPage(() => import('./pages/ComandasPage'), 'ComandasPage');
+const ComandaHistoryPage = lazyPage(() => import('./pages/ComandaHistoryPage'), 'ComandaHistoryPage');
+const ProductionPanelPage = lazyPage(() => import('./pages/ProductionPanelPage'), 'ProductionPanelPage');
+const DeliveryPage = lazyPage(() => import('./pages/DeliveryPage'), 'DeliveryPage');
+const CashPage = lazyPage(() => import('./pages/CashPage'), 'CashPage');
+const ProductsPage = lazyPage(() => import('./pages/ProductsPage'), 'ProductsPage');
+const ProductConfigPage = lazyPage(() => import('./pages/ProductConfigPage'), 'ProductConfigPage');
+const StockPage = lazyPage(() => import('./pages/StockPage'), 'StockPage');
+const ReportsPage = lazyPage(() => import('./pages/ReportsPage'), 'ReportsPage');
+const UsersPage = lazyPage(() => import('./pages/UsersPage'), 'UsersPage');
+const CustomersPage = lazyPage(() => import('./pages/CustomersPage'), 'CustomersPage');
+const SettingsPage = lazyPage(() => import('./pages/SettingsPage'), 'SettingsPage');
 
 const TITLES: Record<PageKey, string> = {
   dashboard: 'Dashboard',
@@ -39,15 +43,8 @@ function Shell() {
   const { user, loading, signOut } = useAuth();
   const [page, setPage] = useState<PageKey>('dashboard');
   const [menuOpen, setMenuOpen] = useState(false);
-  const [establishmentName, setEstablishmentName] = useState('EspetoGestor');
-
-  useEffect(() => {
-    if (user) {
-      getSetting<string>('establishment_name').then((name) => {
-        if (name) setEstablishmentName(name);
-      });
-    }
-  }, [user]);
+  const { settings } = useSettings();
+  const establishmentName = settings.establishment_name;
 
   if (loading) {
     return (
@@ -72,6 +69,7 @@ function Shell() {
         <div className="flex-1 min-w-0 flex flex-col">
           <Header onMenuClick={() => setMenuOpen(true)} title={TITLES[page]} />
           <main className="flex-1 p-4 sm:p-6 print:p-0">
+            <Suspense fallback={<div className="py-20 text-center text-zinc-400">Carregando…</div>}>
             {page === 'dashboard' && <DashboardPage />}
             {page === 'comandas' && <ComandasPage />}
             {page === 'grill' && <ProductionPanelPage key="grill" sector="grill" />}
@@ -86,9 +84,10 @@ function Shell() {
             {page === 'users' && <UsersPage />}
             {page === 'customers' && <CustomersPage />}
             {page === 'settings' && <SettingsPage />}
+            </Suspense>
           </main>
           <footer className="px-6 py-3 text-xs text-zinc-400 print:hidden">
-            {establishmentName} • EspetoGestor
+            {establishmentName === BRAND_NAME ? BRAND_NAME : `${establishmentName} • ${BRAND_NAME}`}
           </footer>
         </div>
       </div>
@@ -99,7 +98,9 @@ function Shell() {
 export default function App() {
   return (
     <AuthProvider>
-      <Shell />
+      <SettingsProvider>
+        <Shell />
+      </SettingsProvider>
     </AuthProvider>
   );
 }
