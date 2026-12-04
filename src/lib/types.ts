@@ -169,10 +169,20 @@ export interface ProductVariant {
   sort_order: number;
 }
 
+/** Acompanhamento do catálogo (tela Acompanhamentos). */
+export interface Side {
+  id: string;
+  name: string;
+  available: boolean;
+  stock_product_id: string | null;
+  active: boolean;
+}
+
 /** Acompanhamento configurado no produto (padrão ou opção de troca/extra). */
 export interface ProductSide {
   id: string;
   product_id: string;
+  side_id?: string | null;
   name: string;
   is_default: boolean;
   can_remove: boolean;

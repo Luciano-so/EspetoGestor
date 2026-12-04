@@ -11,7 +11,8 @@ import { VariantEditor, type VariantDraft } from '../components/products/Variant
 import {
   registerStockMovement, listProducts, listCategories, createProduct, updateProduct, softDeleteProduct, createCategory, setProductOptions, setProductVariants, setProductSides,
 } from '../services/productService';
-import { PREP_FLOW_LABELS, PREP_SECTOR_LABELS, type PrepFlow, type PrepSector, type Product, type ProductCategory, type ProductSide } from '../lib/types';
+import { PREP_FLOW_LABELS, PREP_SECTOR_LABELS, type PrepFlow, type PrepSector, type Product, type ProductCategory, type ProductSide, type Side } from '../lib/types';
+import { listSides } from '../services/sidesService';
 
 const UNITS = ['un', 'kg', 'porção', 'litro', 'dose'];
 
@@ -52,7 +53,7 @@ const emptyForm: FormState = {
 
 const VARIANT_PRESET = ['Avulso', 'Simples', 'Completo'];
 
-const toDraft = (s: ProductSide): SideDraft => ({ name: s.name, is_default: s.is_default, can_remove: s.can_remove, can_swap: s.can_swap, as_substitute: s.as_substitute, as_extra: s.as_extra, swap_price: s.swap_price ? String(s.swap_price) : '', extra_price: s.extra_price ? String(s.extra_price) : '', stock_product_id: s.stock_product_id ?? '', available: s.available });
+const toDraft = (s: ProductSide): SideDraft => ({ side_id: s.side_id ?? '', name: s.name, is_default: s.is_default, can_remove: s.can_remove, can_swap: s.can_swap, as_substitute: s.as_substitute, as_extra: s.as_extra, swap_price: s.swap_price ? String(s.swap_price) : '', extra_price: s.extra_price ? String(s.extra_price) : '', stock_product_id: s.stock_product_id ?? '', available: s.available });
 
 function parseMoney(v: string): number {
   return parseFloat(v.replace(',', '.'));
@@ -157,7 +158,8 @@ export function ProductsPage() {
     }
   }
 
-  const stockProducts = products.filter((p) => p.track_stock && !p.deleted_at && p.id !== editing?.id);
+  const [catalog, setCatalog] = useState<Side[]>([]);
+  useEffect(() => { listSides().then(setCatalog).catch(() => setCatalog([])); }, [modalOpen]);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -190,16 +192,17 @@ export function ProductsPage() {
       : [{ variant_name: null as string | null, list: form.sides }];
     const sides: (SideDraft & { variant_name: string | null })[] = [];
     for (const g of scoped) {
-      const list = g.list.map((s) => ({ ...s, name: s.name.trim(), variant_name: g.variant_name })).filter((s) => s.name);
-      if (new Set(list.map((s) => s.name.toLowerCase())).size !== list.length) return setError(`Há acompanhamentos repetidos${g.variant_name ? ` na variação "${g.variant_name}"` : ''}`);
+      const list = g.list.filter((s) => s.side_id && catalog.some((c) => c.id === s.side_id))
+        .map((s) => { const c = catalog.find((x) => x.id === s.side_id)!; return { ...s, name: c.name, stock_product_id: c.stock_product_id ?? '', variant_name: g.variant_name }; });
+      if (new Set(list.map((s) => s.side_id)).size !== list.length) return setError(`Há acompanhamentos repetidos${g.variant_name ? ` na variação "${g.variant_name}"` : ''}`);
       sides.push(...list);
     }
     const money = (v: string) => Math.max(0, parseMoney(v) || 0);
     const sidesInput = sides.map((s) => ({
-      name: s.name, is_default: s.is_default, can_remove: s.is_default && s.can_remove, can_swap: s.is_default && s.can_swap,
+      side_id: s.side_id, name: s.name, is_default: s.is_default, can_remove: s.is_default && s.can_remove, can_swap: s.is_default && s.can_swap,
       as_substitute: !s.is_default && s.as_substitute, as_extra: s.as_extra,
       swap_price: !s.is_default && s.as_substitute ? money(s.swap_price) : 0, extra_price: s.as_extra ? money(s.extra_price) : 0,
-      stock_product_id: s.stock_product_id || null, available: s.available, variant_name: s.variant_name,
+      stock_product_id: s.stock_product_id || null, available: true, variant_name: s.variant_name,
     }));
 
     const payload = {
@@ -246,7 +249,7 @@ export function ProductsPage() {
         await setProductVariants(productId, variants);
       }
       const sideKey = (x: unknown[]) => JSON.stringify(x);
-      const beforeSides = (editing?.product_sides ?? []).map((s) => ({ name: s.name, is_default: s.is_default, can_remove: s.can_remove, can_swap: s.can_swap, as_substitute: s.as_substitute, as_extra: s.as_extra, swap_price: s.swap_price, extra_price: s.extra_price, stock_product_id: s.stock_product_id, available: s.available, variant_name: s.variant_name ?? null }));
+      const beforeSides = (editing?.product_sides ?? []).map((s) => ({ side_id: s.side_id ?? null, name: s.name, is_default: s.is_default, can_remove: s.can_remove, can_swap: s.can_swap, as_substitute: s.as_substitute, as_extra: s.as_extra, swap_price: s.swap_price, extra_price: s.extra_price, stock_product_id: s.stock_product_id, available: true, variant_name: s.variant_name ?? null }));
       if (sideKey(sidesInput) !== sideKey(beforeSides)) await setProductSides(productId, sidesInput);
       setModalOpen(false);
       await load();
@@ -538,7 +541,7 @@ export function ProductsPage() {
               </p>
             </div>
             {form.variants.map((v, idx) => (
-              <VariantEditor key={idx} variant={v} productFlow={form.prep_flow} stockProducts={stockProducts}
+              <VariantEditor key={idx} variant={v} productFlow={form.prep_flow} catalog={catalog}
                 onChange={(patch) => setForm((f) => ({ ...f, variants: f.variants.map((x, i) => (i === idx ? { ...x, ...patch } : x)) }))}
                 onRemove={() => setForm((f) => ({ ...f, variants: f.variants.filter((_, i) => i !== idx) }))} />
             ))}
@@ -607,7 +610,7 @@ export function ProductsPage() {
           {form.variants.length === 0 ? (
             <ProductSidesEditor sides={form.sides} onChange={(sides) => setForm((f) => ({ ...f, sides }))}
               allowExtra={form.allow_extra_sides} onAllowExtra={(v) => setForm((f) => ({ ...f, allow_extra_sides: v }))}
-              stockProducts={stockProducts} />
+              catalog={catalog} />
           ) : (
             <label className="flex items-center gap-2 rounded-xl border border-zinc-200 dark:border-zinc-700 px-3 py-2.5 text-sm text-zinc-700 dark:text-zinc-300">
               <input type="checkbox" checked={form.allow_extra_sides} onChange={(e) => setForm((f) => ({ ...f, allow_extra_sides: e.target.checked }))} className="accent-orange-600" />

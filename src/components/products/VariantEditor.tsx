@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ChevronDown, Clock, Flame, Salad, ChefHat, X } from 'lucide-react';
-import { PREP_FLOW_LABELS, type PrepFlow, type Product } from '../../lib/types';
+import { PREP_FLOW_LABELS, type PrepFlow, type Side } from '../../lib/types';
 import { ProductSidesEditor, type SideDraft } from './ProductSidesEditor';
 
 export interface VariantDraft {
@@ -17,10 +17,10 @@ const field = 'w-full rounded-lg border border-zinc-300 dark:border-zinc-600 bg-
 const label = 'block text-[11px] font-semibold uppercase tracking-wide text-zinc-500 mb-1';
 
 /** Uma variação: nome e preço, produção (fluxo e tempos) e acompanhamentos que vêm nela. */
-export function VariantEditor({ variant, productFlow, stockProducts, onChange, onRemove }: {
+export function VariantEditor({ variant, productFlow, catalog, onChange, onRemove }: {
   variant: VariantDraft;
   productFlow: PrepFlow;
-  stockProducts: Product[];
+  catalog: Side[];
   onChange: (patch: Partial<VariantDraft>) => void;
   onRemove: () => void;
 }) {
@@ -99,7 +99,7 @@ export function VariantEditor({ variant, productFlow, stockProducts, onChange, o
         </button>
         {sidesOpen && (
           <div className="border-t border-zinc-200 dark:border-zinc-700 p-2">
-            <ProductSidesEditor embedded sides={variant.sides} onChange={(sides) => onChange({ sides })} stockProducts={stockProducts} />
+            <ProductSidesEditor embedded sides={variant.sides} onChange={(sides) => onChange({ sides })} catalog={catalog} />
           </div>
         )}
       </div>

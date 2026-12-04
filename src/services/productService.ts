@@ -1,5 +1,5 @@
 import { supabase } from '../lib/supabase';
-import type { Product, ProductCategory, ProductOption, ProductSide, ProductVariant, StockMovement, StockMovementType } from '../lib/types';
+import type { Product, ProductCategory, ProductOption, ProductSide, ProductVariant, Side, StockMovement, StockMovementType } from '../lib/types';
 
 export async function listProducts(includeInactive = true): Promise<Product[]> {
   let query = supabase
@@ -17,6 +17,17 @@ export async function listProducts(includeInactive = true): Promise<Product[]> {
     supabase.from('product_variants').select('id, product_id, name, price, sort_order, prep_flow, description, prep_minutes_grill, prep_minutes_kitchen').order('sort_order'),
     supabase.from('product_sides').select('*').order('sort_order'),
   ]);
+  // Nome, disponibilidade e estoque vêm do catálogo de acompanhamentos
+  const { data: catalog } = await supabase.from('sides').select('*');
+  const catBy = new Map(((catalog ?? []) as Side[]).map((c) => [c.id, c]));
+  if (sideRes.data) {
+    sideRes.data = (sideRes.data as ProductSide[]).flatMap((s) => {
+      const c = s.side_id ? catBy.get(s.side_id) : undefined;
+      if (!c) return s.side_id ? [] : [s];
+      if (!c.active) return [];
+      return [{ ...s, name: c.name, stock_product_id: c.stock_product_id, available: s.available && c.available }];
+    });
+  }
   if (sideRes.error) console.warn('Acompanhamentos indisponíveis:', sideRes.error.message);
   const sidesBy = groupBy(((sideRes.data ?? []) as ProductSide[]).map((s) => ({ ...s, swap_price: Number(s.swap_price), extra_price: Number(s.extra_price) })));
   if (optRes.error) console.warn('Opções de produto indisponíveis:', optRes.error.message);
