@@ -68,7 +68,7 @@ export function SidesPage() {
   return (
     <div className="space-y-4 max-w-3xl">
       <p className="text-sm text-zinc-500">
-        Cadastre cada acompanhamento uma vez e vincule nos produtos (Produtos → editar → variação → Acompanhamentos).
+        Cadastre cada acompanhamento uma vez e use nas variações (aba Variações).
         Marcar como <b>indisponível</b> aqui vale na hora para todos os produtos.
       </p>
 

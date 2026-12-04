@@ -355,7 +355,7 @@ export function ComandasPage() {
     if ((product.product_options?.length ?? 0) > 0 || (product.product_variants?.length ?? 0) > 0 || (product.product_sides?.length ?? 0) > 0) {
       setPicker(product);
       setPickerSides({ sides: null, valid: true });
-      setPickerOption(null);
+      setPickerOption(product.option_default ?? null);
       setPickerVariant(null);
       setItemQty('1');
       setPickerNote('');
@@ -1410,12 +1410,12 @@ export function ComandasPage() {
             )}
             {(picker.product_options?.length ?? 0) > 0 && (
             <div>
-              <p className="text-sm font-medium text-zinc-700 dark:text-zinc-300 mb-2">Escolha uma opção</p>
+              <p className="text-sm font-medium text-zinc-700 dark:text-zinc-300 mb-2">{picker.option_group_name ?? 'Escolha uma opção'}{picker.option_required === false && <span className="ml-1 text-xs font-normal text-zinc-500">(opcional)</span>}</p>
               <div className="grid grid-cols-2 gap-2">
                 {(picker.product_options ?? []).map((o) => {
                   const active = pickerOption === o.label;
                   return (
-                    <button key={o.id} type="button" onClick={() => setPickerOption(o.label)}
+                    <button key={o.id} type="button" onClick={() => setPickerOption(active && picker.option_required === false ? null : o.label)}
                       className={`rounded-xl border-2 px-3 py-3 text-sm font-semibold transition-colors ${active ? 'border-orange-500 bg-orange-500/10 text-orange-600 dark:text-orange-400' : 'border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:border-orange-300'}`}>
                       {o.label}
                     </button>
@@ -1463,7 +1463,7 @@ export function ComandasPage() {
                 <Button
                   onClick={() => launchItem(picker, { option_label: pickerOption, notes: pickerNote, variant: pickerVariant, sides: pickerSides.sides })}
                   disabled={
-                    ((picker.product_options?.length ?? 0) > 0 && !pickerOption) ||
+                    ((picker.product_options?.length ?? 0) > 0 && !pickerOption && picker.option_required !== false) ||
                     ((picker.product_variants?.length ?? 0) > 0 && !pickerVariant) ||
                     !pickerSides.valid ||
                     addingId !== null

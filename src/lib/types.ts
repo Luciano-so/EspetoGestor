@@ -14,6 +14,49 @@ export interface AppUser {
 export interface ProductCategory {
   id: string;
   name: string;
+  /** Funcionalidades que os produtos da categoria usam. */
+  uses_price_variants?: boolean;
+  uses_sides?: boolean;
+  uses_option_group?: boolean;
+  uses_item_options?: boolean;
+  uses_grill?: boolean;
+  uses_kitchen?: boolean;
+  active?: boolean;
+}
+
+/** Regras de um acompanhamento dentro de uma variação compartilhada. */
+export interface TemplateSide {
+  side_id: string;
+  is_default: boolean;
+  can_remove: boolean;
+  can_swap: boolean;
+  as_substitute: boolean;
+  as_extra: boolean;
+  swap_price: number;
+  extra_price: number;
+  sort_order: number;
+}
+
+/** Variação compartilhada (tela Configurar produtos → Variações): define os acompanhamentos. */
+export interface VariationTemplate {
+  id: string;
+  name: string;
+  description: string | null;
+  allow_extra: boolean;
+  active: boolean;
+  sides: TemplateSide[];
+  category_ids: string[];
+}
+
+/** Grupo de opções — exclusivo para o ponto da carne. */
+export interface OptionGroup {
+  id: string;
+  name: string;
+  required: boolean;
+  default_option: string | null;
+  active: boolean;
+  items: string[];
+  category_ids: string[];
 }
 
 export interface Product {
@@ -29,6 +72,12 @@ export interface Product {
   product_variants?: ProductVariant[];
   product_sides?: ProductSide[];
   allow_extra_sides?: boolean;
+  template_id?: string | null;
+  option_group_id?: string | null;
+  /** Preenchidos a partir do grupo de opções vinculado. */
+  option_required?: boolean;
+  option_default?: string | null;
+  option_group_name?: string | null;
   prep_sector: PrepSector;
   prep_flow: PrepFlow;
   description?: string | null;
@@ -163,6 +212,7 @@ export interface ProductVariant {
   name: string;
   price: number;
   prep_flow?: PrepFlow | null;
+  template_id?: string | null;
   description?: string | null;
   prep_minutes_grill?: number | null;
   prep_minutes_kitchen?: number | null;

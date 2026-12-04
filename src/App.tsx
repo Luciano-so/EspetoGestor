@@ -10,7 +10,7 @@ import { ProductionPanelPage } from './pages/ProductionPanelPage';
 import { DeliveryPage } from './pages/DeliveryPage';
 import { CashPage } from './pages/CashPage';
 import { ProductsPage } from './pages/ProductsPage';
-import { SidesPage } from './pages/SidesPage';
+import { ProductConfigPage } from './pages/ProductConfigPage';
 import { StockPage } from './pages/StockPage';
 import { ReportsPage } from './pages/ReportsPage';
 import { UsersPage } from './pages/UsersPage';
@@ -27,7 +27,7 @@ const TITLES: Record<PageKey, string> = {
   history: 'Histórico de comandas',
   cash: 'Caixa',
   products: 'Produtos',
-  sides: 'Acompanhamentos',
+  sides: 'Configurar produtos',
   stock: 'Estoque',
   reports: 'Relatórios',
   users: 'Usuários',
@@ -80,7 +80,7 @@ function Shell() {
             {page === 'history' && <ComandaHistoryPage />}
             {page === 'cash' && <CashPage />}
             {page === 'products' && <ProductsPage />}
-            {page === 'sides' && <SidesPage />}
+            {page === 'sides' && <ProductConfigPage />}
             {page === 'stock' && <StockPage />}
             {page === 'reports' && <ReportsPage />}
             {page === 'users' && <UsersPage />}

@@ -33,7 +33,7 @@ const items: NavItem[] = [
   { key: 'history', label: 'Histórico de comandas', icon: ScrollText, adminOnly: true },
   { key: 'cash', label: 'Caixa', icon: DollarSign },
   { key: 'products', label: 'Produtos', icon: Package, adminOnly: true },
-  { key: 'sides', label: 'Acompanhamentos', icon: Salad, adminOnly: true },
+  { key: 'sides', label: 'Configurar produtos', icon: Salad, adminOnly: true },
   { key: 'stock', label: 'Estoque', icon: Boxes },
   { key: 'reports', label: 'Relatórios', icon: BarChart3, adminOnly: true },
   { key: 'users', label: 'Usuários', icon: Users, adminOnly: true },
