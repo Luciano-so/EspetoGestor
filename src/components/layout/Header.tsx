@@ -43,7 +43,7 @@ export function Header({ onMenuClick, title }: HeaderProps) {
         </button>
         <div className="text-right hidden sm:block">
           <p className="text-sm font-medium leading-tight">{user?.name}</p>
-          <p className="text-xs text-zinc-400 leading-tight">
+          <p className="text-xs text-zinc-500 dark:text-zinc-400 leading-tight">
             {isAdmin ? 'Administrador' : 'Operador'}
           </p>
         </div>

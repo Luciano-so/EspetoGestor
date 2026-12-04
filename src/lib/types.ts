@@ -266,14 +266,8 @@ export interface ProductOption {
   sort_order: number;
 }
 
-export type PaymentMethod = 'cash' | 'pix' | 'card_debit' | 'card_credit';
-
-export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
-  cash: 'Dinheiro',
-  pix: 'PIX',
-  card_debit: 'Cartão de Débito',
-  card_credit: 'Cartão de Crédito',
-};
+/** Código da forma de pagamento (cadastrada na tabela payment_methods; ex.: cash, pix, vale_refeicao). */
+export type PaymentMethod = string;
 
 export interface SalePayment {
   method: PaymentMethod;
@@ -292,6 +286,8 @@ export interface Sale {
 export type CashSessionStatus = 'open' | 'closed';
 
 export interface CashSession {
+  /** Total vendido por forma de pagamento (código -> valor), calculado pelo banco. */
+  methods?: Record<string, number>;
   id: string;
   status: CashSessionStatus;
   opening_amount: number;
@@ -311,14 +307,9 @@ export interface CashSession {
   closed_at: string | null;
 }
 
-export type CashMovementType =
-  | 'sale_cash'
-  | 'sale_pix'
-  | 'sale_card_debit'
-  | 'sale_card_credit'
-  | 'entry'
-  | 'withdrawal'
-  | 'expense';
+export type ManualMovementType = 'entry' | 'withdrawal' | 'expense';
+/** Vendas geram 'sale_<codigo da forma de pagamento>'. */
+export type CashMovementType = ManualMovementType | `sale_${string}`;
 
 export interface CashMovement {
   id: string;

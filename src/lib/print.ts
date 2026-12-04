@@ -2,7 +2,8 @@ import type { ItemSide } from './types';
 import { sidesChanges } from './sides';
 import { formatCurrency } from './format';
 import type { Bill } from '../services/comandaService';
-import { PAYMENT_METHOD_LABELS, type PaymentMethod } from './types';
+import { paymentLabel } from './payments';
+import type { PaymentMethod } from './types';
 import { DEFAULT_SETTINGS, type AppSettings } from './appSettings';
 
 type ReceiptConfig = AppSettings['receipt'];
@@ -79,24 +80,42 @@ export interface PrintItem {
   option_label?: string | null;
   sides?: ItemSide[] | null;
   is_courtesy?: boolean;
+  /** grill, kitchen, grill_kitchen ou none (usado para separar o ticket por setor). */
+  prep_flow?: string | null;
 }
 
-/** Ticket de produção (um por pedido). Sem preços, letras grandes. */
-export function printProductionTicket(input: { label: string; orderNumber?: number | null; customer?: string | null; items: PrintItem[]; notes?: string | null }): void {
+const SECTOR_TITLES = { grill: 'CHURRASQUEIRA', kitchen: 'COZINHA', other: 'OUTROS ITENS' } as const;
+
+function ticketSection(input: { label: string; orderNumber?: number | null; customer?: string | null; items: PrintItem[]; notes?: string | null }, sectorTitle?: string): string {
   const rows = input.items.map((i) => `
     <tr class="big"><td class="q">${esc(i.quantity)}x</td><td>${esc(i.product_name)}</td></tr>
     ${i.option_label ? `<tr><td></td><td class="note">» ${esc(i.option_label)}</td></tr>` : ''}
     ${sidesChanges(i.sides).map((c) => `<tr><td></td><td class="note"><b>${esc(c)}</b></td></tr>`).join('')}
     ${i.notes ? `<tr><td></td><td class="note">OBS: ${esc(i.notes)}</td></tr>` : ''}`).join('');
-  printHtml('Pedido', `
+  return `
+    ${sectorTitle ? `<h1>${esc(sectorTitle)}</h1>` : ''}
     <h2>${esc(input.label)}</h2>
     ${input.orderNumber ? `<p class="c"><b>PEDIDO #${esc(input.orderNumber)}</b></p>` : ''}
     ${input.customer ? `<p class="c">${esc(input.customer)}</p>` : ''}
     <p class="c muted">${now()}</p><hr>
     <table>${rows}</table>
-    ${input.notes ? `<hr><p><b>Obs. comanda:</b> ${esc(input.notes)}</p>` : ''}<hr>`);
+    ${input.notes ? `<hr><p><b>Obs. comanda:</b> ${esc(input.notes)}</p>` : ''}<hr>`;
 }
 
+/** Ticket de produção (um por pedido). Sem preços, letras grandes. Pode sair um ticket por setor (configuração). */
+export function printProductionTicket(input: { label: string; orderNumber?: number | null; customer?: string | null; items: PrintItem[]; notes?: string | null }): void {
+  if (!receipt.split_by_sector) return printHtml('Pedido', ticketSection(input));
+
+  const inFlow = (i: PrintItem, flows: string[]) => flows.includes(i.prep_flow ?? 'none');
+  const groups: [string, PrintItem[]][] = [
+    [SECTOR_TITLES.grill, input.items.filter((i) => inFlow(i, ['grill', 'grill_kitchen']))],
+    [SECTOR_TITLES.kitchen, input.items.filter((i) => inFlow(i, ['kitchen', 'grill_kitchen']))],
+    [SECTOR_TITLES.other, input.items.filter((i) => !i.prep_flow || i.prep_flow === 'none')],
+  ];
+  const sections = groups.filter(([, items]) => items.length > 0).map(([title, items]) => ticketSection({ ...input, items }, title));
+  if (sections.length === 0) return printHtml('Pedido', ticketSection(input));
+  printHtml('Pedido', sections.map((s) => `<div style="page-break-after:always">${s}</div>`).join(''));
+}
 function groupItems(items: PrintItem[]): PrintItem[] {
   const map = new Map<string, PrintItem>();
   for (const i of items) {
@@ -139,7 +158,7 @@ export function printReceipt(input: {
   establishment: string; label: string; customer?: string | null; items: PrintItem[]; bill: Bill;
   payments: { method: PaymentMethod; amount: number }[]; change?: number;
 }): void {
-  const pays = input.payments.map((p) => `<tr><td colspan="2">${esc(PAYMENT_METHOD_LABELS[p.method])}</td><td class="r">${formatCurrency(p.amount)}</td></tr>`).join('');
+  const pays = input.payments.map((p) => `<tr><td colspan="2">${esc(paymentLabel(p.method))}</td><td class="r">${formatCurrency(p.amount)}</td></tr>`).join('');
   printHtml('Recibo', `${billBlock(input.establishment, input.label, input.customer, input.items, input.bill)}
     <hr><table>${pays}${input.change && input.change > 0 ? `<tr><td colspan="2">Troco</td><td class="r">${formatCurrency(input.change)}</td></tr>` : ''}</table>
     <hr>${receipt.footer ? `<p class="c">${esc(receipt.footer)}</p>` : ''}<p class="c muted">Recibo sem valor fiscal</p>`);

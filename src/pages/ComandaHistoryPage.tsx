@@ -7,7 +7,8 @@ import {
 import { Modal } from '../components/ui/Modal';
 import { formatCurrency, formatDateTime, formatTime } from '../lib/format';
 import { listComandaHistory, getComandaLog, comandaLabel, type ComandaHistoryRow, type HistoryStatus } from '../services/comandaService';
-import { PAYMENT_METHOD_LABELS, PREP_SECTOR_LABELS, PREP_STATUS_LABELS, type ComandaEvent, type ComandaItem } from '../lib/types';
+import { paymentLabel } from '../lib/payments';
+import { PREP_SECTOR_LABELS, PREP_STATUS_LABELS, type ComandaEvent, type ComandaItem } from '../lib/types';
 
 function localDate(d = new Date()): string {
   const pad = (n: number) => String(n).padStart(2, '0');
@@ -116,7 +117,7 @@ export function ComandaHistoryPage() {
           </select>
         </label>
         <div className="relative flex-1 min-w-[12rem]">
-          <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
+          <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500 dark:text-zinc-400" />
           <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Mesa, cliente ou observação…"
             className={`${inputCls} w-full pl-9`} />
         </div>
@@ -263,7 +264,7 @@ export function ComandaHistoryPage() {
                       <p className="font-semibold text-zinc-800 dark:text-zinc-200">Pagamento</p>
                       {(selected.sales.payments ?? []).map((p, idx) => (
                         <div key={idx} className="flex justify-between text-zinc-600 dark:text-zinc-400">
-                          <span>{PAYMENT_METHOD_LABELS[p.method] ?? p.method}</span>
+                          <span>{paymentLabel(p.method)}</span>
                           <span className="tabular-nums">{formatCurrency(p.amount)}</span>
                         </div>
                       ))}

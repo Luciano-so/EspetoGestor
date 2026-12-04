@@ -20,3 +20,10 @@ export function todayLocalDate(): string {
   const p = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
+
+/** Converte texto digitado em reais (\1.250,50\ ou \12.5\) em número; NaN se inválido. */
+export function parseBRL(text: string): number {
+  const s = text.trim();
+  if (!s) return NaN;
+  return parseFloat(s.includes(',') ? s.replace(/\./g, '').replace(',', '.') : s);
+}

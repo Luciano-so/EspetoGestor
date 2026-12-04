@@ -79,7 +79,7 @@ export function ProductSidesEditor({ sides, onChange, allowExtra, onAllowExtra, 
       {groups.map((g) => (
         <div key={g.title} className="space-y-1.5">
           <p className="text-xs font-semibold uppercase tracking-wide text-zinc-500">{g.title}</p>
-          <p className="text-[11px] text-zinc-400 -mt-1">{g.hint}</p>
+          <p className="text-[11px] text-zinc-500 dark:text-zinc-400 -mt-1">{g.hint}</p>
           {sides.map((s, idx) => {
             if (s.is_default !== g.isDefault) return null;
             const cat = catOf(s.side_id);
@@ -116,10 +116,10 @@ export function ProductSidesEditor({ sides, onChange, allowExtra, onAllowExtra, 
                     </label>
                   )}
                   <div className="ml-auto flex">
-                    <button type="button" onClick={() => move(idx, -1)} className="p-1 text-zinc-400 hover:text-orange-600" aria-label="Subir"><ArrowUp size={14} /></button>
-                    <button type="button" onClick={() => move(idx, 1)} className="p-1 text-zinc-400 hover:text-orange-600" aria-label="Descer"><ArrowDown size={14} /></button>
+                    <button type="button" onClick={() => move(idx, -1)} className="p-1 text-zinc-500 dark:text-zinc-400 hover:text-orange-600" aria-label="Subir"><ArrowUp size={14} /></button>
+                    <button type="button" onClick={() => move(idx, 1)} className="p-1 text-zinc-500 dark:text-zinc-400 hover:text-orange-600" aria-label="Descer"><ArrowDown size={14} /></button>
                     <button type="button" onClick={() => onChange(sides.filter((_, i) => i !== idx))}
-                      className="p-1 rounded-lg text-zinc-400 hover:text-red-600" aria-label={`Desvincular ${s.name}`}><X size={16} /></button>
+                      className="p-1 rounded-lg text-zinc-500 dark:text-zinc-400 hover:text-red-600" aria-label={`Desvincular ${s.name}`}><X size={16} /></button>
                   </div>
                 </div>
               </div>

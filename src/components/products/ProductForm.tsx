@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { Plus, Loader2, X, ListChecks, Tags, Boxes, Salad, Beef, Info, ChefHat, Package, Store } from 'lucide-react';
 import { Button } from '../ui/Button';
-import { Input, MoneyInput, Select, Textarea, moneyText, parseMoney } from '../ui/Input';
+import { Input, MoneyInput, Select, Textarea } from '../ui/Input';
+import { moneyText, parseMoney } from '../../lib/money';
 import { Modal } from '../ui/Modal';
 import { Switch } from '../ui/Switch';
 import { VariantEditor, templateSummary, type VariantDraft } from './VariantEditor';
@@ -363,7 +364,7 @@ export function ProductForm({ product, copy = false, categories, onClose, onSave
                   <Button type="button" variant="outline" onClick={() => { addOptions([optionDraft]); setOptionDraft(''); }} disabled={!optionDraft.trim()}>Adicionar</Button>
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-xs text-zinc-400">Modelos:</span>
+                  <span className="text-xs text-zinc-500 dark:text-zinc-400">Modelos:</span>
                   {OPTION_PRESETS.map((p) => (
                     <button key={p.name} type="button" onClick={() => addOptions(p.options)}
                       className="rounded-full border border-dashed border-zinc-300 dark:border-zinc-600 px-2 py-0.5 text-xs text-zinc-500 hover:border-orange-400 hover:text-orange-600">+ {p.name}</button>

@@ -1,11 +1,17 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useAuth } from './AuthContext';
 import { DEFAULT_SETTINGS, mergeSettings, type AppSettings } from '../lib/appSettings';
+import { allPaymentMethods, setPaymentMethods, type PaymentMethodInfo } from '../lib/payments';
 import { setReceiptConfig } from '../lib/print';
+import { listPaymentMethods } from '../services/paymentService';
 import { getSettings, saveSettings } from '../services/settingsService';
 
 interface SettingsContextValue {
   settings: AppSettings;
+  /** Todas as formas de pagamento cadastradas (ativas e inativas). */
+  paymentMethods: PaymentMethodInfo[];
+  /** Só as ativas, na ordem de exibição. */
+  activePaymentMethods: PaymentMethodInfo[];
   loading: boolean;
   error: string | null;
   reload: () => Promise<void>;
@@ -17,13 +23,17 @@ const SettingsContext = createContext<SettingsContextValue | null>(null);
 export function SettingsProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
+  const [paymentMethods, setMethods] = useState<PaymentMethodInfo[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const reload = useCallback(async () => {
     setLoading(true);
     try {
-      setSettings(mergeSettings(await getSettings()));
+      const [raw, methods] = await Promise.all([getSettings(), listPaymentMethods().catch(() => [] as PaymentMethodInfo[])]);
+      setSettings(mergeSettings(raw));
+      setPaymentMethods(methods);
+      setMethods(allPaymentMethods());
       setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erro ao carregar configurações');
@@ -44,7 +54,8 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     await reload();
   }, [reload]);
 
-  const value = useMemo(() => ({ settings, loading, error, reload, save }), [settings, loading, error, reload, save]);
+  const activePaymentMethods = useMemo(() => paymentMethods.filter((m) => m.active), [paymentMethods]);
+  const value = useMemo(() => ({ settings, paymentMethods, activePaymentMethods, loading, error, reload, save }), [settings, paymentMethods, activePaymentMethods, loading, error, reload, save]);
   return <SettingsContext.Provider value={value}>{children}</SettingsContext.Provider>;
 }
 

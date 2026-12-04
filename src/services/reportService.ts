@@ -1,62 +1,59 @@
 import { supabase } from '../lib/supabase';
-import type { Sale } from '../lib/types';
+import type { CashSession, SalePayment } from '../lib/types';
 
-export async function listSales(from: string, to: string): Promise<Sale[]> {
-  const { data, error } = await supabase
-    .from('sales')
-    .select('*')
-    .gte('created_at', from)
-    .lte('created_at', to)
-    .order('created_at', { ascending: false });
-  if (error) throw new Error('Erro ao carregar vendas: ' + error.message);
-  return data ?? [];
+export interface ReportSale {
+  id: string;
+  created_at: string;
+  total: number;
+  payments: SalePayment[];
 }
 
 export interface SalesReport {
   count: number;
   total: number;
+  /** Recebido por forma de pagamento (código -> valor líquido, sem troco). */
   byMethod: Record<string, number>;
   productTotals: { name: string; quantity: number; total: number }[];
-  sales: Sale[];
+  sales: ReportSale[];
 }
 
+export interface StockReportRow {
+  id: string;
+  name: string;
+  current_stock: number;
+  min_stock: number;
+  unit: string;
+  active: boolean;
+}
+
+/** As somas são feitas no banco (função report_sales), só para administradores. */
 export async function buildSalesReport(from: string, to: string): Promise<SalesReport> {
-  const sales = await listSales(from, to);
-  const byMethod: Record<string, number> = { cash: 0, pix: 0, card_debit: 0, card_credit: 0 };
-  let total = 0;
-
-  for (const s of sales) {
-    total += Number(s.total);
-    for (const p of s.payments ?? []) {
-      byMethod[p.method] = (byMethod[p.method] ?? 0) + Number(p.amount);
-    }
-  }
-
-  // Most-sold products in the period come from comanda items of sold comandas
-  const comandaIds = sales.map((s) => s.comanda_id).filter(Boolean) as string[];
-  const productTotals: { name: string; quantity: number; total: number }[] = [];
-  if (comandaIds.length > 0) {
-    const { data: items, error } = await supabase
-      .from('comanda_items')
-      .select('product_name, quantity, total, comanda_id')
-      .in('comanda_id', comandaIds);
-    if (error) throw new Error('Erro ao carregar itens vendidos: ' + error.message);
-    const map = new Map<string, { name: string; quantity: number; total: number }>();
-    const list: { name: string; quantity: number; total: number }[] = [];
-    for (const it of items ?? []) {
-      const cur = map.get(it.product_name) ?? { name: it.product_name, quantity: 0, total: 0 };
-      cur.quantity += Number(it.quantity);
-      cur.total += Number(it.total);
-      map.set(it.product_name, cur);
-    }
-    for (const entry of map.values()) list.push(entry);
-    list.sort((a, b) => b.quantity - a.quantity);
-    productTotals.push(...list);
-  }
-
-  return { count: sales.length, total, byMethod, productTotals, sales };
+  const { data, error } = await supabase.rpc('report_sales', { p_from: from, p_to: to });
+  if (error) throw new Error('Erro ao gerar o relatório de vendas: ' + error.message);
+  const r = (data ?? {}) as {
+    count?: number; total?: number; by_method?: Record<string, number>;
+    products?: { name: string; quantity: number; total: number }[]; sales?: ReportSale[];
+  };
+  return {
+    count: Number(r.count ?? 0),
+    total: Number(r.total ?? 0),
+    byMethod: r.by_method ?? {},
+    productTotals: (r.products ?? []).map((p) => ({ name: p.name, quantity: Number(p.quantity), total: Number(p.total) })),
+    sales: r.sales ?? [],
+  };
 }
 
+export async function listCashReport(from: string, to: string): Promise<CashSession[]> {
+  const { data, error } = await supabase.rpc('cash_sessions_with_methods', { p_from: from, p_to: to, p_limit: 200 });
+  if (error) throw new Error('Erro ao carregar caixas: ' + error.message);
+  return (data ?? []) as CashSession[];
+}
+
+export async function listStockReport(): Promise<StockReportRow[]> {
+  const { data, error } = await supabase.from('products').select('id, name, current_stock, min_stock, unit, active').is('deleted_at', null).order('name');
+  if (error) throw new Error('Erro ao carregar estoque: ' + error.message);
+  return (data ?? []) as StockReportRow[];
+}
 export function defaultRange(period: 'day' | 'week' | 'month' | 'year'): { from: string; to: string } {
   const now = new Date();
   const to = now.toISOString();

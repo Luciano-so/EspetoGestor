@@ -1,5 +1,6 @@
 import { supabase } from '../lib/supabase';
-import type { CashMovement, CashMovementType, CashSession } from '../lib/types';
+import { isCashMethod } from '../lib/payments';
+import type { CashMovement, CashSession, ManualMovementType } from '../lib/types';
 
 export async function getOpenSession(): Promise<CashSession | null> {
   const { data, error } = await supabase
@@ -34,15 +35,22 @@ export async function openCashSession(input: {
 }
 
 export async function listSessions(limit = 50): Promise<CashSession[]> {
-  const { data, error } = await supabase
-    .from('cash_sessions')
-    .select('*')
-    .order('opened_at', { ascending: false })
-    .limit(limit);
-  if (error) throw new Error('Erro ao carregar caixas: ' + error.message);
-  return data ?? [];
-}
+  const { data, error } = await supabase.rpc('cash_sessions_with_methods', {
+    p_from: '1970-01-01T00:00:00Z', p_to: new Date(Date.now() + 86_400_000).toISOString(), p_limit: limit,
+  });
+  if (!error) return (data ?? []) as CashSession[];
 
+  // Banco ainda sem a função nova (migration não aplicada): usa os totais antigos da sessão
+  const legacy = await supabase.from('cash_sessions').select('*').order('opened_at', { ascending: false }).limit(limit);
+  if (legacy.error) throw new Error('Erro ao carregar caixas: ' + legacy.error.message);
+  return (legacy.data ?? []).map((s) => ({
+    ...s,
+    methods: {
+      cash: Number(s.total_sales_cash), pix: Number(s.total_sales_pix),
+      card_debit: Number(s.total_sales_card_debit), card_credit: Number(s.total_sales_card_credit),
+    },
+  })) as CashSession[];
+}
 export async function listMovements(sessionId: string): Promise<CashMovement[]> {
   const { data, error } = await supabase
     .from('cash_movements')
@@ -65,7 +73,7 @@ export async function listAllMovements(limit = 200): Promise<CashMovement[]> {
 
 export async function registerManualMovement(input: {
   sessionId: string;
-  type: Exclude<CashMovementType, 'sale_cash' | 'sale_pix' | 'sale_card_debit' | 'sale_card_credit'>;
+  type: ManualMovementType;
   description: string;
   amount: number;
   userId: string;
@@ -93,40 +101,38 @@ export async function registerManualMovement(input: {
   if (error) throw new Error('Erro ao registrar movimentação: ' + error.message);
 }
 
-export function computeSessionTotals(session: CashSession, movements: CashMovement[]) {
-  const totals = {
-    sales_cash: 0,
-    sales_pix: 0,
-    sales_card_debit: 0,
-    sales_card_credit: 0,
-    entries: 0,
-    withdrawals: 0,
-    expenses: 0,
-  };
-  for (const m of movements) {
-    switch (m.type) {
-      case 'sale_cash': totals.sales_cash += Number(m.amount); break;
-      case 'sale_pix': totals.sales_pix += Number(m.amount); break;
-      case 'sale_card_debit': totals.sales_card_debit += Number(m.amount); break;
-      case 'sale_card_credit': totals.sales_card_credit += Number(m.amount); break;
-      case 'entry': totals.entries += Number(m.amount); break;
-      case 'withdrawal': totals.withdrawals += Number(m.amount); break;
-      case 'expense': totals.expenses += Number(m.amount); break;
-    }
-  }
-  const expectedCash =
-    Number(session.opening_amount) + totals.sales_cash + totals.entries - totals.withdrawals - totals.expenses;
-  return { ...totals, expectedCash };
+export interface SessionTotals {
+  /** Vendido por forma de pagamento (código -> valor líquido, sem troco). */
+  salesByMethod: Record<string, number>;
+  /** Vendas recebidas em formas que contam como dinheiro. */
+  cashSales: number;
+  totalSales: number;
+  entries: number;
+  withdrawals: number;
+  expenses: number;
+  expectedCash: number;
 }
 
-export async function closeCashSession(input: {
-  sessionId: string;
-  countedAmount: number;
-  expectedAmount: number;
-  userId: string;
-}): Promise<{ difference: number }> {
+export function computeSessionTotals(session: CashSession, movements: CashMovement[]): SessionTotals {
+  const salesByMethod: Record<string, number> = {};
+  let entries = 0, withdrawals = 0, expenses = 0;
+  for (const m of movements) {
+    const amount = Number(m.amount);
+    if (m.type.startsWith('sale_')) {
+      const code = m.type.slice(5);
+      salesByMethod[code] = (salesByMethod[code] ?? 0) + amount;
+    } else if (m.type === 'entry') entries += amount;
+    else if (m.type === 'withdrawal') withdrawals += amount;
+    else if (m.type === 'expense') expenses += amount;
+  }
+  const cashSales = Object.entries(salesByMethod).reduce((a, [code, v]) => a + (isCashMethod(code) ? v : 0), 0);
+  const totalSales = Object.values(salesByMethod).reduce((a, v) => a + v, 0);
+  const expectedCash = Number(session.opening_amount) + cashSales + entries - withdrawals - expenses;
+  return { salesByMethod, cashSales, totalSales, entries, withdrawals, expenses, expectedCash };
+}
+/** O esperado em dinheiro é calculado pelo banco no fechamento. */
+export async function closeCashSession(input: { sessionId: string; countedAmount: number }): Promise<{ difference: number }> {
   const { data, error } = await supabase.rpc('close_cash_session', { p_session_id: input.sessionId, p_counted: input.countedAmount });
   if (error) throw new Error('Erro ao fechar caixa: ' + error.message);
-  const difference = Number((data as { difference: number }).difference);
-  return { difference };
+  return { difference: Number((data as { difference: number }).difference) };
 }

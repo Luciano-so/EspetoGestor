@@ -75,7 +75,7 @@ export function SidesPicker({ product, variantName, products, quantity, onChange
               return (
                 <div key={d.id} className={`rounded-xl border p-2.5 ${unavailable && c.action === 'keep' ? 'border-amber-400 bg-amber-50 dark:bg-amber-500/10' : 'border-zinc-200 dark:border-zinc-700'}`}>
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className={`flex-1 min-w-[6rem] text-sm font-semibold ${c.action === 'remove' ? 'line-through text-zinc-400' : 'text-zinc-900 dark:text-white'}`}>{d.name}</span>
+                    <span className={`flex-1 min-w-[6rem] text-sm font-semibold ${c.action === 'remove' ? 'line-through text-zinc-500 dark:text-zinc-400' : 'text-zinc-900 dark:text-white'}`}>{d.name}</span>
                     <button type="button" className={btn(c.action === 'keep', 'zinc')} disabled={unavailable} onClick={() => set(d.id, { action: 'keep' })}>
                       <Check size={13} /> Manter
                     </button>

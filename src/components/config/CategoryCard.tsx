@@ -61,7 +61,7 @@ export function CategoryCard({ category, products, onRename, onToggleActive, onS
             <button key={f.key} type="button" title={f.hint} aria-pressed={on} onClick={() => toggle(f.key)}
               className={`rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${on
                 ? 'border-orange-500 bg-orange-500/10 text-orange-700 dark:text-orange-300'
-                : 'border-zinc-300 dark:border-zinc-700 text-zinc-400 line-through hover:border-orange-400'}`}>
+                : 'border-zinc-300 dark:border-zinc-700 text-zinc-500 dark:text-zinc-400 line-through hover:border-orange-400'}`}>
               {f.label}
             </button>
           );

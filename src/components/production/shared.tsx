@@ -46,7 +46,7 @@ export function shortName(productName: string, variant?: string | null): string 
 
 export function LiveBadge({ live }: { live: boolean }) {
   return (
-    <span className={`flex items-center gap-1.5 text-xs font-medium ${live ? 'text-emerald-600 dark:text-emerald-400' : 'text-zinc-400'}`}
+    <span className={`flex items-center gap-1.5 text-xs font-medium ${live ? 'text-emerald-600 dark:text-emerald-400' : 'text-zinc-500 dark:text-zinc-400'}`}
       title={live ? 'Recebendo atualizações em tempo real' : 'Reconectando… a lista também é atualizada a cada 20 segundos'}>
       {live ? <Wifi size={14} /> : <WifiOff size={14} />} {live ? 'Ao vivo' : 'Reconectando'}
     </span>

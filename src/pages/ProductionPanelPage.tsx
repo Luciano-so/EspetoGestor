@@ -173,7 +173,7 @@ export function ProductionPanelPage({ sector }: { sector: StageSector }) {
                 </header>
                 <div className="flex-1 space-y-1.5 px-2 pb-2 lg:max-h-[calc(100vh-12rem)] lg:overflow-y-auto thin-scroll">
                   {list.length === 0 ? (
-                    <p className="py-6 text-center text-xs text-zinc-400">Nenhum pedido</p>
+                    <p className="py-6 text-center text-xs text-zinc-500 dark:text-zinc-400">Nenhum pedido</p>
                   ) : list.map((s) => (
                     <StageCard key={s.id} stage={s} sector={sector} now={now} busy={busy.has(s.id)} onMove={move}
                       onCancel={(st) => setCancelTarget({

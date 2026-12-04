@@ -59,9 +59,9 @@ export function GroupEditorModal({ initial, categories, onSave, onClose }: {
                 <label className="flex items-center gap-1 text-xs text-zinc-500">
                   <input type="radio" name="default-option" checked={draft.default_option === it} onChange={() => set({ default_option: it })} className="accent-orange-600" /> padrão
                 </label>
-                <button type="button" onClick={() => move(i, -1)} className="p-0.5 text-zinc-400 hover:text-orange-600" aria-label="Subir"><ArrowUp size={14} /></button>
-                <button type="button" onClick={() => move(i, 1)} className="p-0.5 text-zinc-400 hover:text-orange-600" aria-label="Descer"><ArrowDown size={14} /></button>
-                <button type="button" aria-label={`Remover ${it}`} className="p-0.5 text-zinc-400 hover:text-red-600"
+                <button type="button" onClick={() => move(i, -1)} className="p-0.5 text-zinc-500 dark:text-zinc-400 hover:text-orange-600" aria-label="Subir"><ArrowUp size={14} /></button>
+                <button type="button" onClick={() => move(i, 1)} className="p-0.5 text-zinc-500 dark:text-zinc-400 hover:text-orange-600" aria-label="Descer"><ArrowDown size={14} /></button>
+                <button type="button" aria-label={`Remover ${it}`} className="p-0.5 text-zinc-500 dark:text-zinc-400 hover:text-red-600"
                   onClick={() => set({ items: draft.items.filter((x) => x !== it), default_option: draft.default_option === it ? null : draft.default_option })}><X size={14} /></button>
               </li>
             ))}

@@ -53,12 +53,12 @@ export function VariantEditor({ variant, productFlow, flows, usesGrill: catGrill
         <div className="w-28">
           <span className={label}>Preço</span>
           <div className="relative">
-            <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-xs text-zinc-400">R$</span>
+            <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-xs text-zinc-500 dark:text-zinc-400">R$</span>
             <input inputMode="decimal" value={variant.price} onChange={(e) => onChange({ price: e.target.value.replace(/[^\d,.]/g, '') })}
               placeholder="0,00" className={`${field} pl-8`} />
           </div>
         </div>
-        <button type="button" onClick={onRemove} className="mb-1 p-1.5 rounded-lg text-zinc-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-500/10"
+        <button type="button" onClick={onRemove} className="mb-1 p-1.5 rounded-lg text-zinc-500 dark:text-zinc-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-500/10"
           aria-label={`Remover ${variant.name}`}><X size={16} /></button>
       </div>
 
@@ -89,7 +89,7 @@ export function VariantEditor({ variant, productFlow, flows, usesGrill: catGrill
               <div className="relative">
                 <input type="number" min="1" max="240" inputMode="numeric" value={variant.min_grill} onChange={(e) => onChange({ min_grill: e.target.value })}
                   placeholder="igual ao produto" className={`${field} pr-12`} />
-                <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-zinc-400">min</span>
+                <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-zinc-500 dark:text-zinc-400">min</span>
               </div>
             </div>
           )}
@@ -99,12 +99,12 @@ export function VariantEditor({ variant, productFlow, flows, usesGrill: catGrill
               <div className="relative">
                 <input type="number" min="1" max="240" inputMode="numeric" value={variant.min_kitchen} onChange={(e) => onChange({ min_kitchen: e.target.value })}
                   placeholder="igual ao produto" className={`${field} pr-12`} />
-                <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-zinc-400">min</span>
+                <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-zinc-500 dark:text-zinc-400">min</span>
               </div>
             </div>
           )}
           {!usesGrill && !usesKitchen && (
-            <p className="sm:col-span-2 self-end pb-2 flex items-center gap-1 text-xs text-zinc-400"><Clock size={12} /> Sem produção, sem tempo de preparo.</p>
+            <p className="sm:col-span-2 self-end pb-2 flex items-center gap-1 text-xs text-zinc-500 dark:text-zinc-400"><Clock size={12} /> Sem produção, sem tempo de preparo.</p>
           )}
         </div>
       )}

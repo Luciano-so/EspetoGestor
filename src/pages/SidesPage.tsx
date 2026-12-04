@@ -104,10 +104,10 @@ export function SidesPage() {
                         <input autoFocus value={editName} onChange={(e) => setEditName(e.target.value)} maxLength={60} className={`${inputCls} py-1 flex-1`}
                           onKeyDown={(e) => { if (e.key === 'Enter') { void run(() => updateSide(s.id, { name: editName.trim() })); setEditId(null); } if (e.key === 'Escape') setEditId(null); }} />
                         <button type="button" onClick={() => { void run(() => updateSide(s.id, { name: editName.trim() })); setEditId(null); }} className="p-1.5 text-emerald-600" aria-label="Salvar"><Check size={16} /></button>
-                        <button type="button" onClick={() => setEditId(null)} className="p-1.5 text-zinc-400" aria-label="Cancelar"><X size={16} /></button>
+                        <button type="button" onClick={() => setEditId(null)} className="p-1.5 text-zinc-500 dark:text-zinc-400" aria-label="Cancelar"><X size={16} /></button>
                       </div>
                     ) : (
-                      <p className={`font-semibold ${s.available ? 'text-zinc-900 dark:text-white' : 'text-zinc-400 line-through'}`}>{s.name}</p>
+                      <p className={`font-semibold ${s.available ? 'text-zinc-900 dark:text-white' : 'text-zinc-500 dark:text-zinc-400 line-through'}`}>{s.name}</p>
                     )}
                     <p className="text-xs text-zinc-500 truncate" title={used.join(', ')}>
                       {used.length === 0 ? 'Não vinculado a nenhum produto' : `Em ${used.length} ${used.length === 1 ? 'produto' : 'produtos'}: ${used.slice(0, 3).join(', ')}${used.length > 3 ? '…' : ''}`}
@@ -124,9 +124,9 @@ export function SidesPage() {
                     title="Clique para alternar">
                     {s.available ? 'Disponível' : 'Indisponível'}
                   </button>
-                  <button type="button" onClick={() => { setEditId(s.id); setEditName(s.name); }} className="p-1.5 text-zinc-400 hover:text-orange-600" aria-label={`Renomear ${s.name}`}><Pencil size={15} /></button>
+                  <button type="button" onClick={() => { setEditId(s.id); setEditName(s.name); }} className="p-1.5 text-zinc-500 dark:text-zinc-400 hover:text-orange-600" aria-label={`Renomear ${s.name}`}><Pencil size={15} /></button>
                   <button type="button" onClick={() => { if (confirm(`Remover "${s.name}"? Ele será desvinculado de ${used.length} produto(s). Pedidos já lançados não mudam.`)) void run(() => removeSide(s.id), 'Acompanhamento removido'); }}
-                    className="p-1.5 text-zinc-400 hover:text-red-600" aria-label={`Remover ${s.name}`}><Trash2 size={15} /></button>
+                    className="p-1.5 text-zinc-500 dark:text-zinc-400 hover:text-red-600" aria-label={`Remover ${s.name}`}><Trash2 size={15} /></button>
                 </li>
               );
             })}

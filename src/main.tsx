@@ -1,26 +1,41 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { BrowserRouter, Route, Routes, useParams } from 'react-router-dom';
 import App from './App.tsx';
+import { ErrorBoundary } from './components/ui/ErrorBoundary';
+import { installGlobalErrorHandlers } from './lib/errorReporter';
 import { PublicMenuPage } from './pages/PublicMenuPage';
 import { PublicOrderPage } from './pages/PublicOrderPage';
 import './index.css';
 
-/** Cardápio online público: /cardapio (ou /#cardapio, para hospedagens sem redirecionamento). */
-function isPublicMenu(): boolean {
-  const path = window.location.pathname.replace(/\/+$/, '').toLowerCase();
-  return path.endsWith('/cardapio') || window.location.hash.replace(/^#\/?/, '').toLowerCase() === 'cardapio';
+installGlobalErrorHandlers();
+
+/** QR Codes antigos usam /#mesa/<token> e /#cardapio: convertidos para os endereços novos. */
+function legacyHashPath(): string | null {
+  const hash = window.location.hash.replace(/^#\/?/, '');
+  const table = hash.match(/^mesa\/([a-z0-9]+)/i);
+  if (table) return `/mesa/${table[1]}`;
+  return hash.toLowerCase() === 'cardapio' ? '/cardapio' : null;
 }
 
-/** Pedido pelo QR Code da mesa: /mesa/<token> (ou /#mesa/<token>). */
-function tableToken(): string | null {
-  const m = window.location.pathname.match(/\/mesa\/([a-z0-9]+)\/?$/i) ?? window.location.hash.match(/^#\/?mesa\/([a-z0-9]+)/i);
-  return m ? m[1] : null;
+function TableOrder() {
+  const { token = '' } = useParams();
+  return <PublicOrderPage token={token} />;
 }
 
-const token = tableToken();
+const legacy = legacyHashPath();
+if (legacy) window.history.replaceState(null, '', legacy);
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    {token ? <PublicOrderPage token={token} /> : isPublicMenu() ? <PublicMenuPage /> : <App />}
-  </StrictMode>
+    <ErrorBoundary>
+      <BrowserRouter>
+        <Routes>
+          <Route path="/cardapio" element={<PublicMenuPage />} />
+          <Route path="/mesa/:token" element={<TableOrder />} />
+          <Route path="/*" element={<App />} />
+        </Routes>
+      </BrowserRouter>
+    </ErrorBoundary>
+  </StrictMode>,
 );

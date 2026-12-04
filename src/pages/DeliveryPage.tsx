@@ -89,7 +89,7 @@ export function DeliveryPage() {
       ) : showDelivered ? (
         <DeliveredTable items={delivered} />
       ) : queue.length === 0 ? (
-        <div className="flex flex-col items-center justify-center py-20 text-zinc-400">
+        <div className="flex flex-col items-center justify-center py-20 text-zinc-500 dark:text-zinc-400">
           <Truck size={36} className="mb-2 opacity-50" /> Nada aguardando entrega
         </div>
       ) : (
@@ -107,7 +107,7 @@ export function DeliveryPage() {
                   </div>
                   <div className={`text-right ${tone.text}`}>
                     <p className="flex items-center justify-end gap-1 text-lg font-bold tabular-nums"><Clock size={16} /> {waitLabel(waiting)}</p>
-                    <p className="text-[11px] text-zinc-400">lançado {formatTime(item.sent_at ?? item.created_at)} · liberado {formatTime(item.ready_at)}</p>
+                    <p className="text-[11px] text-zinc-500 dark:text-zinc-400">lançado {formatTime(item.sent_at ?? item.created_at)} · liberado {formatTime(item.ready_at)}</p>
                     {tone.late && <p className="text-[11px] font-bold">Atrasado</p>}
                   </div>
                 </div>
@@ -151,7 +151,7 @@ export function DeliveryPage() {
                         {q < rem ? `Entregar ${q} de ${fmtQty(rem)}` : 'Marcar como entregue'}
                       </button>
                       <button type="button" title="Cancelar item (todo ou parte)" disabled={busy.has(item.id)}
-                        onClick={() => setCancelTarget({ id: item.id, label: item.comandas?.label ?? `Mesa ${item.comandas?.dining_tables?.number ?? '?'}`, productName: item.product_name, max: rem })}
+                        aria-label="Cancelar item (todo ou parte)" onClick={() => setCancelTarget({ id: item.id, label: item.comandas?.label ?? `Mesa ${item.comandas?.dining_tables?.number ?? '?'}`, productName: item.product_name, max: rem })}
                         className="rounded-lg border border-red-200 dark:border-red-500/40 px-3 text-red-500 hover:bg-red-50 dark:hover:bg-red-500/10 disabled:opacity-40">
                         <XCircle size={18} />
                       </button>
