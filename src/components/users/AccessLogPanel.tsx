@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Loader2, LogIn, LogOut, ShieldAlert, RefreshCw, Monitor, Smartphone } from 'lucide-react';
+import { Loader2, LogIn, LogOut, MapPin, ShieldAlert, RefreshCw, Monitor, Smartphone } from 'lucide-react';
 import { formatDateTime } from '../../lib/format';
+import { useIpLocations } from '../../lib/ipLocation';
 import { listAccessLogs, ACCESS_EVENT_LABELS, type AccessEvent, type AccessLog } from '../../services/authService';
 import type { AppUser } from '../../lib/types';
 
@@ -60,6 +61,7 @@ export function AccessLogPanel({ users }: { users: AppUser[] }) {
     }
     return m;
   }, [logs]);
+  const locations = useIpLocations(logs.map((l) => l.ip ?? ''));
   const failed = logs.filter((l) => l.event === 'login_failed').length;
 
   return (
@@ -129,6 +131,11 @@ export function AccessLogPanel({ users }: { users: AppUser[] }) {
                   <span className="flex items-center gap-1 text-xs text-zinc-500" title={l.user_agent ?? undefined}>
                     {mobile ? <Smartphone size={13} /> : <Monitor size={13} />} {l.device ?? '—'}
                     {l.ip && <span className="ml-1 font-mono">· {l.ip}</span>}
+                    {l.ip && locations[l.ip] && !locations[l.ip].unknown && (
+                      <span className="ml-1 inline-flex items-center gap-0.5 font-sans font-medium text-zinc-700 dark:text-zinc-200" title={locations[l.ip].isp ? `Operadora: ${locations[l.ip].isp}. Localização aproximada pelo IP.` : 'Localização aproximada pelo IP'}>
+                        · <MapPin size={11} /> {locations[l.ip].place}{locations[l.ip].isp ? <span className="ml-1 hidden text-zinc-500 md:inline">({locations[l.ip].isp})</span> : null}
+                      </span>
+                    )}
                   </span>
                   <span className="w-full sm:w-auto text-xs tabular-nums text-zinc-600 dark:text-zinc-300">{formatDateTime(l.created_at)}</span>
                 </li>
