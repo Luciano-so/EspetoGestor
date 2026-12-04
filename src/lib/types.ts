@@ -183,6 +183,8 @@ export interface ProductSide {
   extra_price: number;
   stock_product_id: string | null;
   available: boolean;
+  /** Variação a que pertence (pelo nome); null = produto todo. */
+  variant_name?: string | null;
   sort_order: number;
 }
 

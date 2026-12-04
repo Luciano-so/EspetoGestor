@@ -35,12 +35,14 @@ function Check({ checked, onChange, label, title }: { checked: boolean; onChange
 }
 
 /** Cadastro dos acompanhamentos do produto: padrão (vem no prato) e opções (substitutas/extras). */
-export function ProductSidesEditor({ sides, onChange, allowExtra, onAllowExtra, stockProducts }: {
+export function ProductSidesEditor({ sides, onChange, allowExtra, onAllowExtra, stockProducts, embedded = false }: {
   sides: SideDraft[];
   onChange: (next: SideDraft[]) => void;
-  allowExtra: boolean;
-  onAllowExtra: (v: boolean) => void;
+  allowExtra?: boolean;
+  onAllowExtra?: (v: boolean) => void;
   stockProducts: Product[];
+  /** Dentro do cartão da variação: sem moldura e sem cabeçalho. */
+  embedded?: boolean;
 }) {
   const update = (idx: number, patch: Partial<SideDraft>) => onChange(sides.map((s, i) => (i === idx ? { ...s, ...patch } : s)));
   const move = (idx: number, dir: -1 | 1) => {
@@ -61,8 +63,8 @@ export function ProductSidesEditor({ sides, onChange, allowExtra, onAllowExtra, 
   ];
 
   return (
-    <div className="rounded-xl border border-zinc-200 dark:border-zinc-700 p-3 space-y-3">
-      <div>
+    <div className={embedded ? 'space-y-3' : 'rounded-xl border border-zinc-200 dark:border-zinc-700 p-3 space-y-3'}>
+      {!embedded && <div>
         <p className="flex items-center gap-1.5 text-sm font-medium text-zinc-700 dark:text-zinc-300">
           <Salad size={15} className="text-orange-500" /> Acompanhamentos
         </p>
@@ -70,7 +72,7 @@ export function ProductSidesEditor({ sides, onChange, allowExtra, onAllowExtra, 
           Ao lançar, o funcionário pode manter, retirar ou trocar cada acompanhamento (quantos quiser) e adicionar extras.
           Pedidos já lançados guardam a própria composição e não mudam se você alterar aqui.
         </p>
-      </div>
+      </div>}
 
       {groups.map((g) => (
         <div key={g.title} className="space-y-1.5">
@@ -136,10 +138,12 @@ export function ProductSidesEditor({ sides, onChange, allowExtra, onAllowExtra, 
         </div>
       ))}
 
-      <label className="flex items-center gap-2 text-sm text-zinc-700 dark:text-zinc-300">
-        <input type="checkbox" checked={allowExtra} onChange={(e) => onAllowExtra(e.target.checked)} className="accent-orange-600" />
-        Permitir adicionar acompanhamentos extras
-      </label>
+      {onAllowExtra && (
+        <label className="flex items-center gap-2 text-sm text-zinc-700 dark:text-zinc-300">
+          <input type="checkbox" checked={!!allowExtra} onChange={(e) => onAllowExtra(e.target.checked)} className="accent-orange-600" />
+          Permitir adicionar acompanhamentos extras
+        </label>
+      )}
     </div>
   );
 }

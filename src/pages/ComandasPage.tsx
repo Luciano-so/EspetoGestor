@@ -1424,7 +1424,7 @@ export function ComandasPage() {
               </div>
             </div>
             )}
-            <SidesPicker product={picker} products={products} quantity={Math.max(1, Math.floor(parseFloat(itemQty.replace(',', '.')) || 1))} onChange={onSidesChange} />
+            <SidesPicker product={picker} variantName={pickerVariant?.name ?? null} products={products} quantity={Math.max(1, Math.floor(parseFloat(itemQty.replace(',', '.')) || 1))} onChange={onSidesChange} />
             <Input label="Observação (opcional)" value={pickerNote} onChange={(e) => setPickerNote(e.target.value)}
               placeholder="Ex.: sem sal" maxLength={120} />
             <div>

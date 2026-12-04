@@ -7,21 +7,23 @@ import type { ItemSide, Product, ProductSide } from '../../lib/types';
 type Choice = { action: 'keep' } | { action: 'remove' } | { action: 'swap'; to: string | null };
 
 /** Personalização dos acompanhamentos ao lançar: manter, retirar ou trocar cada um, e extras. */
-export function SidesPicker({ product, products, quantity, onChange }: {
+export function SidesPicker({ product, variantName, products, quantity, onChange }: {
   product: Product;
+  /** Variação escolhida: usa os acompanhamentos dela. */
+  variantName?: string | null;
   products: Product[];
   quantity: number;
   /** sides = composição final; valid = false enquanto falta decidir algo (ex.: padrão indisponível). */
   onChange: (sides: ItemSide[] | null, valid: boolean) => void;
 }) {
-  const all = useMemo(() => product.product_sides ?? [], [product]);
+  const all = useMemo(() => (product.product_sides ?? []).filter((s) => (s.variant_name ?? null) === (variantName ?? null)), [product, variantName]);
   const defaults = all.filter((s) => s.is_default);
   const substitutes = all.filter((s) => !s.is_default && s.as_substitute);
   const extrasList = product.allow_extra_sides ? all.filter((s) => s.as_extra) : [];
 
   const [choices, setChoices] = useState<Record<string, Choice>>({});
   const [extras, setExtras] = useState<string[]>([]);
-  useEffect(() => { setChoices({}); setExtras([]); }, [product.id]);
+  useEffect(() => { setChoices({}); setExtras([]); }, [product.id, variantName]);
 
   const ok = (s: ProductSide) => sideAvailable(s, products, quantity);
   const choiceOf = (s: ProductSide): Choice => choices[s.id] ?? { action: 'keep' };
