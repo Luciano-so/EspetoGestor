@@ -203,3 +203,30 @@ export async function updateVariantGroup(
     .in('product_id', productIds);
   if (error) throw new Error(`Erro ao atualizar a variação "${variantName}": ` + error.message);
 }
+
+export interface ProductVariantInput {
+  name: string; price: number; prep_flow: string | null; template_id?: string | null; description: string | null;
+  prep_minutes_grill?: number | null; prep_minutes_kitchen?: number | null;
+}
+
+/** Grava produto, opções, faixas de preço e estoque inicial numa única transação. */
+export async function saveProduct(input: {
+  id: string | null;
+  product: Record<string, unknown>;
+  options: string[];
+  variants: ProductVariantInput[];
+  initialStock?: number;
+}): Promise<string> {
+  const { data, error } = await supabase.rpc('save_product', {
+    p_id: input.id,
+    p_product: input.product,
+    p_options: input.options.map((label, i) => ({ label, sort_order: i })),
+    p_variants: input.variants.map((v, i) => ({
+      name: v.name, price: v.price, prep_flow: v.prep_flow, template_id: v.template_id ?? null, description: v.description,
+      prep_minutes_grill: v.prep_minutes_grill ?? null, prep_minutes_kitchen: v.prep_minutes_kitchen ?? null, sort_order: i,
+    })),
+    p_initial_stock: input.initialStock ?? 0,
+  });
+  if (error) throw new Error('Erro ao salvar produto: ' + error.message);
+  return data as string;
+}

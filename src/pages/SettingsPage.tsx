@@ -1,4 +1,4 @@
-﻿import { useState } from 'react';
+import { useState } from 'react';
 import { Loader2, Save, BookOpen, Copy, ExternalLink } from 'lucide-react';
 import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
@@ -27,7 +27,7 @@ function NumField({ label, value, onChange, integer = false }: { label: string; 
 }
 
 export function SettingsPage() {
-  const { user, isAdmin, refreshUser } = useAuth();
+  const { user, isAdmin } = useAuth();
   const { settings, loading, save } = useSettings();
   const [draft, setDraft] = useState<AppSettings>(settings);
   const [loaded, setLoaded] = useState(false);
@@ -47,7 +47,6 @@ export function SettingsPage() {
   const patch = <K extends keyof AppSettings>(key: K, value: Partial<AppSettings[K]> | AppSettings[K]) =>
     setDraft((d) => ({ ...d, [key]: typeof value === 'object' && value !== null && !Array.isArray(value) ? { ...(d[key] as object), ...value } : value }));
   const toggle = <T,>(list: T[], item: T) => (list.includes(item) ? list.filter((x) => x !== item) : [...list, item]);
-  const numText = (v: string) => parseFloat(v.replace(',', '.'));
 
   async function handleSave() {
     setSaving(true);

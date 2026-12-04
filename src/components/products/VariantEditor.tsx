@@ -54,7 +54,7 @@ export function VariantEditor({ variant, productFlow, flows, usesGrill: catGrill
           <span className={label}>Preço</span>
           <div className="relative">
             <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-xs text-zinc-400">R$</span>
-            <input type="number" step="0.01" min="0" inputMode="decimal" value={variant.price} onChange={(e) => onChange({ price: e.target.value })}
+            <input inputMode="decimal" value={variant.price} onChange={(e) => onChange({ price: e.target.value.replace(/[^\d,.]/g, '') })}
               placeholder="0,00" className={`${field} pl-8`} />
           </div>
         </div>

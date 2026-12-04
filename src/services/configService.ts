@@ -21,7 +21,7 @@ export async function setCategoryActive(id: string, active: boolean): Promise<vo
   if (error) throw new Error('Erro ao salvar categoria: ' + error.message);
 }
 
-/* ---------- Variações compartilhadas ---------- */
+/* ---------- Pacotes de acompanhamentos ---------- */
 
 export async function listTemplates(includeInactive = true): Promise<VariationTemplate[]> {
   const [t, s, c] = await Promise.all([
@@ -42,20 +42,14 @@ export async function listTemplates(includeInactive = true): Promise<VariationTe
 }
 
 export async function saveTemplate(id: string | null, input: Omit<VariationTemplate, 'id'>): Promise<void> {
-  const row = { name: input.name.trim(), description: input.description?.trim() || null, allow_extra: input.allow_extra, active: input.active };
-  let templateId = id;
-  if (id) {
-    const { error } = await supabase.from('variation_templates').update(row).eq('id', id);
-    if (error) throw new Error(dup(error.message, 'variação'));
-  } else {
-    const { data, error } = await supabase.from('variation_templates').insert(row).select('id').single();
-    if (error) throw new Error(dup(error.message, 'variação'));
-    templateId = data.id;
-  }
-  await replaceChildren('variation_template_categories', 'template_id', templateId!, input.category_ids.map((category_id) => ({ category_id })));
-  await replaceChildren('variation_template_sides', 'template_id', templateId!, input.sides.map((s, i) => ({ ...s, sort_order: i })));
+  const { error } = await supabase.rpc('save_template', {
+    p_id: id,
+    p_row: { name: input.name.trim(), description: input.description?.trim() || null, allow_extra: input.allow_extra, active: input.active },
+    p_categories: input.category_ids.map((category_id) => ({ category_id })),
+    p_sides: input.sides.map((s, i) => ({ ...s, sort_order: i })),
+  });
+  if (error) throw new Error(dup(error.message, 'pacote'));
 }
-
 /** Exclusão lógica: some das listas, produtos que usam ficam sem acompanhamentos; pedidos antigos não mudam. */
 export async function deleteTemplate(id: string): Promise<void> {
   const { error } = await supabase.rpc('delete_variation_template', { p_id: id });
@@ -85,20 +79,14 @@ export async function saveOptionGroup(id: string | null, input: Omit<OptionGroup
   const items = Array.from(new Set(input.items.map((x) => x.trim()).filter(Boolean)));
   if (items.length === 0) throw new Error('Cadastre ao menos uma opção');
   const def = input.default_option && items.includes(input.default_option) ? input.default_option : null;
-  const row = { name: input.name.trim(), required: input.required, default_option: def, active: input.active };
-  let groupId = id;
-  if (id) {
-    const { error } = await supabase.from('option_groups').update(row).eq('id', id);
-    if (error) throw new Error(dup(error.message, 'grupo'));
-  } else {
-    const { data, error } = await supabase.from('option_groups').insert(row).select('id').single();
-    if (error) throw new Error(dup(error.message, 'grupo'));
-    groupId = data.id;
-  }
-  await replaceChildren('option_group_categories', 'group_id', groupId!, input.category_ids.map((category_id) => ({ category_id })));
-  await replaceChildren('option_group_items', 'group_id', groupId!, items.map((label, i) => ({ label, sort_order: i })));
+  const { error } = await supabase.rpc('save_option_group', {
+    p_id: id,
+    p_row: { name: input.name.trim(), required: input.required, default_option: def, active: input.active },
+    p_categories: input.category_ids.map((category_id) => ({ category_id })),
+    p_items: items.map((label, i) => ({ label, sort_order: i })),
+  });
+  if (error) throw new Error(dup(error.message, 'grupo'));
 }
-
 export async function deleteOptionGroup(id: string): Promise<void> {
   const { error } = await supabase.rpc('delete_option_group', { p_id: id });
   if (error) throw new Error('Erro ao remover: ' + error.message);
@@ -108,9 +96,4 @@ export async function deleteOptionGroup(id: string): Promise<void> {
 function dup(msg: string, what: string): string {
   if (msg.includes('duplicate')) return `Já existe um(a) ${what} com esse nome`;
   return msg.includes('compatível') || msg.includes('categoria') ? msg : `Erro ao salvar ${what}: ${msg}`;
-}
-
-async function replaceChildren(table: string, key: string, parentId: string, rows: Record<string, unknown>[]): Promise<void> {
-  const { error } = await supabase.rpc('replace_children', { p_table: table, p_key: key, p_parent: parentId, p_rows: rows });
-  if (error) throw new Error('Erro ao salvar: ' + error.message);
 }
