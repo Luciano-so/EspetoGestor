@@ -39,10 +39,12 @@ export function StockPage() {
       ) : tab === 'stock' ? (
         <div className="space-y-4">
           <LowStockAlert products={lowStock} />
-          <StockTable products={visible} onMove={(type, product) => setMove({ type, product })} />
+          <StockTable products={visible} resetKey={q} onMove={(type, product) => setMove({ type, product })} />
         </div>
       ) : (
-        <MovementHistoryTable movements={movements} products={products} />
+        <div>
+          <MovementHistoryTable movements={movements} products={products} />
+        </div>
       )}
 
       {move && (

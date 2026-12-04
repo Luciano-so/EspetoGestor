@@ -7,6 +7,10 @@ interface ModalProps {
   title: string;
   onClose: () => void;
   children: ReactNode;
+  /** Rodapé fixo (botões): fica fora da área que rola, sempre visível. */
+  footer?: ReactNode;
+  /** Texto curto abaixo do título. */
+  description?: ReactNode;
   wide?: boolean;
   size?: 'md' | 'lg' | 'xl';
 }
@@ -16,7 +20,7 @@ const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), selec
 /** Janelas abertas, da mais antiga para a mais nova: só a de cima reage ao Esc e ao Tab. */
 const stack: symbol[] = [];
 
-export function Modal({ open, title, onClose, children, wide, size = 'md' }: ModalProps) {
+export function Modal({ open, title, onClose, children, footer, description, wide, size = 'md' }: ModalProps) {
   const titleId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
@@ -68,7 +72,10 @@ export function Modal({ open, title, onClose, children, wide, size = 'md' }: Mod
         className={`bg-white dark:bg-zinc-900 rounded-t-2xl sm:rounded-2xl shadow-2xl w-full ${wide || size === 'xl' ? 'max-w-3xl' : size === 'lg' ? 'max-w-xl' : 'max-w-md'} max-h-[92dvh] flex flex-col min-w-0 outline-none animate-[modalIn_0.18s_ease-out]`}
       >
         <div className="flex items-center justify-between gap-3 px-4 sm:px-5 py-3 sm:py-4 border-b border-zinc-200 dark:border-zinc-700">
-          <h2 id={titleId} className="min-w-0 truncate text-lg font-semibold text-zinc-900 dark:text-zinc-100">{title}</h2>
+          <div className="min-w-0">
+            <h2 id={titleId} className="truncate text-lg font-semibold text-zinc-900 dark:text-zinc-100">{title}</h2>
+            {description && <p className="mt-0.5 text-sm text-zinc-500 dark:text-zinc-400">{description}</p>}
+          </div>
           <button
             type="button"
             onClick={onClose}
@@ -79,6 +86,7 @@ export function Modal({ open, title, onClose, children, wide, size = 'md' }: Mod
           </button>
         </div>
         <div className="overflow-y-auto overflow-x-hidden px-4 sm:px-5 py-4">{children}</div>
+        {footer && <div className="flex flex-wrap items-center justify-end gap-2 border-t border-zinc-200 dark:border-zinc-700 bg-zinc-50/70 dark:bg-zinc-900 px-4 sm:px-5 py-3 sm:rounded-b-2xl">{footer}</div>}
       </div>
     </div>,
     document.body,

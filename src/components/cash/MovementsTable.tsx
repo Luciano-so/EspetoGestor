@@ -1,3 +1,4 @@
+import { DataTable, type Column } from '../ui/DataTable';
 import { formatCurrency, formatDateTime } from '../../lib/format';
 import type { CashMovement } from '../../lib/types';
 import { movementLabel } from './movementLabel';
@@ -8,31 +9,14 @@ function typeBadge(type: string): string {
   return 'bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-400';
 }
 
-/** Lista das movimentações do caixa aberto. */
+const columns: Column<CashMovement>[] = [
+  { key: 'when', header: 'Data/Hora', cell: (m) => formatDateTime(m.created_at), className: 'whitespace-nowrap text-zinc-500 dark:text-zinc-400' },
+  { key: 'type', header: 'Tipo', cell: (m) => <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${typeBadge(m.type)}`}>{movementLabel(m.type)}</span> },
+  { key: 'desc', header: 'Descrição', cell: (m) => m.description, hideBelow: 'sm' },
+  { key: 'amount', header: 'Valor', cell: (m) => formatCurrency(m.amount), align: 'right', className: 'font-semibold tabular-nums whitespace-nowrap' },
+];
+
+/** Movimentações do caixa aberto. */
 export function MovementsTable({ movements }: { movements: CashMovement[] }) {
-  if (movements.length === 0) return <p className="text-sm text-zinc-500 dark:text-zinc-400 text-center py-14">Nenhuma movimentação neste caixa.</p>;
-  return (
-    <div className="bg-white dark:bg-zinc-900 rounded-xl border border-zinc-200 dark:border-zinc-800 shadow-sm overflow-x-auto">
-      <table className="w-full text-sm">
-        <thead className="bg-zinc-50 dark:bg-zinc-800/60 text-left text-zinc-500 dark:text-zinc-400">
-          <tr>
-            <th scope="col" className="px-4 py-3 font-medium">Data/Hora</th>
-            <th scope="col" className="px-4 py-3 font-medium">Tipo</th>
-            <th scope="col" className="px-4 py-3 font-medium">Descrição</th>
-            <th scope="col" className="px-4 py-3 font-medium text-right">Valor</th>
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800 text-zinc-800 dark:text-zinc-200">
-          {movements.map((m) => (
-            <tr key={m.id}>
-              <td className="px-4 py-2.5 whitespace-nowrap text-zinc-500 dark:text-zinc-400">{formatDateTime(m.created_at)}</td>
-              <td className="px-4 py-2.5"><span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${typeBadge(m.type)}`}>{movementLabel(m.type)}</span></td>
-              <td className="px-4 py-2.5">{m.description}</td>
-              <td className="px-4 py-2.5 text-right font-medium">{formatCurrency(m.amount)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
+  return <DataTable columns={columns} rows={movements} rowKey={(m) => m.id} empty="Nenhuma movimentação neste caixa." paginate={{ itemLabel: 'movimentações', storageKey: 'espeto.cash.pageSize' }} />;
 }

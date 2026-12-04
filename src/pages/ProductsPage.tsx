@@ -1,56 +1,22 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Plus, Pencil, Trash2, Search, Loader2, Tags, Boxes, Copy, MoreHorizontal, Check, X } from 'lucide-react';
+import { Plus, Pencil, Trash2, Search, Loader2, Tags, Boxes, Copy, MoreHorizontal } from 'lucide-react';
 import { Button } from '../components/ui/Button';
-import { moneyText, parseMoney } from '../lib/money';
 import { Select } from '../components/ui/Input';
-import { Modal } from '../components/ui/Modal';
+import { ConfirmModal } from '../components/ui/ConfirmModal';
+import { Pagination } from '../components/ui/Pagination';
 import { Toast, type ToastState } from '../components/ui/Toast';
 import { formatCurrency } from '../lib/format';
 import { BulkVariantsModal } from '../components/products/BulkVariantsModal';
 import { ProductForm } from '../components/products/ProductForm';
 import { StockModal } from '../components/products/StockModal';
 import { listProducts, listCategories, updateProduct, softDeleteProduct } from '../services/productService';
+import { usePagination } from '../lib/usePagination';
 import { PREP_FLOW_LABELS, type Product, type ProductCategory } from '../lib/types';
 
 type StatusFilter = 'all' | 'active' | 'inactive' | 'low';
 
 function Badge({ children }: { children: string }) {
   return <span className="rounded bg-zinc-200 dark:bg-zinc-700 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-zinc-600 dark:text-zinc-300">{children}</span>;
-}
-
-/** Preço do produto sem faixas: clique para editar na própria linha. */
-function InlinePrice({ product, onSave }: { product: Product; onSave: (price: number) => Promise<void> }) {
-  const [editing, setEditing] = useState(false);
-  const [text, setText] = useState('');
-  const [busy, setBusy] = useState(false);
-
-  async function commit() {
-    const n = parseMoney(text);
-    if (isNaN(n) || n < 0) return;
-    if (n === Number(product.sale_price)) return setEditing(false);
-    setBusy(true);
-    try { await onSave(n); setEditing(false); } finally { setBusy(false); }
-  }
-
-  if (!editing) {
-    return (
-      <button type="button" title="Clique para editar o preço" aria-label="Editar preço"
-        onClick={() => { setText(moneyText(product.sale_price)); setEditing(true); }}
-        className="rounded px-1.5 py-0.5 -mx-1.5 font-semibold tabular-nums hover:bg-zinc-100 dark:hover:bg-zinc-800">
-        {formatCurrency(product.sale_price)}
-      </button>
-    );
-  }
-  return (
-    <span className="inline-flex items-center gap-1">
-      <input autoFocus inputMode="decimal" value={text} disabled={busy}
-        onChange={(e) => setText(e.target.value.replace(/[^\d,.]/g, ''))}
-        onKeyDown={(e) => { if (e.key === 'Enter') void commit(); if (e.key === 'Escape') setEditing(false); }}
-        className="w-20 rounded border border-orange-400 bg-white dark:bg-zinc-800 px-1.5 py-0.5 text-right text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-orange-500" />
-      <button type="button" onClick={() => void commit()} disabled={busy} aria-label="Salvar preço" className="p-1 rounded text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-500/10"><Check size={14} /></button>
-      <button type="button" onClick={() => setEditing(false)} aria-label="Cancelar" className="p-1 rounded text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800"><X size={14} /></button>
-    </span>
-  );
 }
 
 export function ProductsPage() {
@@ -95,18 +61,13 @@ export function ProductsPage() {
       .filter((p) => !q || p.name.toLowerCase().includes(q));
   }, [products, search, categoryFilter, status]);
 
+  const pg = usePagination(visible, { resetKey: `|${categoryFilter}|${status}`, storageKey: 'espeto.products.pageSize' });
+
   async function toggleActive(p: Product) {
     try {
       await updateProduct(p.id, { active: !p.active });
       setProducts((list) => list.map((x) => (x.id === p.id ? { ...x, active: !p.active } : x)));
     } catch (err) { showError(err, 'Erro ao atualizar produto'); }
-  }
-
-  async function savePrice(p: Product, price: number) {
-    try {
-      await updateProduct(p.id, { sale_price: price });
-      setProducts((list) => list.map((x) => (x.id === p.id ? { ...x, sale_price: price } : x)));
-    } catch (err) { showError(err, 'Erro ao atualizar preço'); throw err; }
   }
 
   async function confirmDelete() {
@@ -163,7 +124,7 @@ export function ProductsPage() {
           </div>
         ) : (
           <ul className="divide-y divide-zinc-100 dark:divide-zinc-800">
-            {visible.map((p) => {
+            {pg.pageItems.map((p) => {
               const low = p.track_stock && p.current_stock <= p.min_stock;
               const variants = p.product_variants ?? [];
               return (
@@ -188,7 +149,7 @@ export function ProductsPage() {
                           <span key={v.id} className="whitespace-nowrap"><span className="text-zinc-500">{v.name}:</span> <b>{formatCurrency(v.price)}</b></span>
                         ))}
                       </div>
-                    ) : <InlinePrice product={p} onSave={(n) => savePrice(p, n)} />}
+                    ) : <span className="font-semibold tabular-nums">{formatCurrency(p.sale_price)}</span>}
                   </div>
 
                   <div className={`basis-28 text-sm ${low ? 'font-semibold text-amber-600' : 'text-zinc-600 dark:text-zinc-400'}`}>
@@ -224,6 +185,7 @@ export function ProductsPage() {
         )}
       </div>
 
+      {!loading && visible.length > 0 && <Pagination page={pg.page} pageSize={pg.pageSize} total={pg.total} onPage={pg.setPage} onPageSize={pg.setPageSize} itemLabel="produtos" />}
       {form && (
         <ProductForm
           key={`${form.product?.id ?? 'new'}-${form.copy}`}
@@ -240,21 +202,9 @@ export function ProductsPage() {
       <BulkVariantsModal open={bulkOpen} onClose={() => setBulkOpen(false)} products={products}
         onSaved={(msg) => { setToast({ type: 'success', message: msg }); void load(); }} />
 
-      <Modal open={!!toDelete} onClose={() => !deleting && setToDelete(null)} title="Remover produto">
-        {toDelete && (
-          <div className="space-y-4">
-            <p className="text-sm text-zinc-600 dark:text-zinc-300">
-              Remover <b>{toDelete.name}</b>? Ele some das listas e das comandas novas. O histórico de vendas é preservado.
-            </p>
-            <div className="flex justify-end gap-2">
-              <Button variant="outline" onClick={() => setToDelete(null)} disabled={deleting}>Cancelar</Button>
-              <Button variant="danger" onClick={confirmDelete} disabled={deleting}>
-                {deleting ? <Loader2 size={16} className="animate-spin" /> : <Trash2 size={16} />} Remover
-              </Button>
-            </div>
-          </div>
-        )}
-      </Modal>
+      <ConfirmModal open={!!toDelete} title="Remover produto" danger confirmLabel="Remover" busy={deleting} onCancel={() => setToDelete(null)} onConfirm={() => void confirmDelete()}>
+        Remover <b>{toDelete?.name}</b>? Ele some das listas e das comandas novas. O histórico de vendas é preservado.
+      </ConfirmModal>
     </div>
   );
 }

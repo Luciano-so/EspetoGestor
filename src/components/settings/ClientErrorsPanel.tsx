@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { Bug, Loader2, RefreshCw, Trash2 } from 'lucide-react';
 import { Button } from '../ui/Button';
 import { ConfirmModal } from '../ui/ConfirmModal';
+import { Pagination } from '../ui/Pagination';
+import { usePagination } from '../../lib/usePagination';
 import { formatDateTime } from '../../lib/format';
 import { clearClientErrors, listClientErrors, type ClientErrorRow } from '../../services/errorLogService';
 import { SettingsCard } from './SettingsCard';
@@ -13,6 +15,7 @@ export function ClientErrorsPanel({ onNotify }: { onNotify: (type: 'success' | '
   const [open, setOpen] = useState<string | null>(null);
   const [clearing, setClearing] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
+  const pg = usePagination(rows ?? [], { initialSize: 10, storageKey: 'espeto.errors.pageSize' });
 
   async function load() {
     setLoading(true);
@@ -44,7 +47,7 @@ export function ClientErrorsPanel({ onNotify }: { onNotify: (type: 'success' | '
 
       {rows && rows.length === 0 && <p className="text-sm text-zinc-500 dark:text-zinc-400">Nenhum erro registrado.</p>}
       <ul className="divide-y divide-zinc-100 dark:divide-zinc-800">
-        {rows?.map((r) => (
+        {pg.pageItems.map((r) => (
           <li key={r.id} className="py-2 text-sm">
             <button type="button" onClick={() => setOpen(open === r.id ? null : r.id)} aria-expanded={open === r.id} className="w-full text-left">
               <span className="block font-medium text-zinc-900 dark:text-white">{r.message}</span>
@@ -58,6 +61,7 @@ export function ClientErrorsPanel({ onNotify }: { onNotify: (type: 'success' | '
           </li>
         ))}
       </ul>
+      {pg.total > 0 && <Pagination page={pg.page} pageSize={pg.pageSize} total={pg.total} onPage={pg.setPage} onPageSize={pg.setPageSize} sizes={[10, 25, 50]} itemLabel="erros" />}
 
       <ConfirmModal open={confirmClear} title="Limpar registro de erros" danger confirmLabel="Limpar" busy={clearing} onCancel={() => setConfirmClear(false)} onConfirm={() => void clear()}>
         Apagar todos os erros registrados? Esta ação não pode ser desfeita.

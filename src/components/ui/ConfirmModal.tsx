@@ -17,16 +17,16 @@ interface ConfirmModalProps {
 /** Confirmação padrão do sistema (no lugar do confirm() do navegador). */
 export function ConfirmModal({ open, title, children, confirmLabel = 'Confirmar', danger, busy, onConfirm, onCancel }: ConfirmModalProps) {
   return (
-    <Modal open={open} onClose={() => !busy && onCancel()} title={title}>
-      <div className="space-y-4">
-        <div className="text-sm text-zinc-600 dark:text-zinc-300">{children}</div>
-        <div className="flex justify-end gap-2">
+    <Modal open={open} onClose={() => !busy && onCancel()} title={title}
+      footer={(
+        <>
           <Button variant="outline" onClick={onCancel} disabled={busy}>Cancelar</Button>
           <Button variant={danger ? 'danger' : 'primary'} onClick={onConfirm} disabled={busy}>
             {busy && <Loader2 size={16} className="animate-spin" />} {confirmLabel}
           </Button>
-        </div>
-      </div>
+        </>
+      )}>
+      <div className="text-sm text-zinc-600 dark:text-zinc-300">{children}</div>
     </Modal>
   );
 }

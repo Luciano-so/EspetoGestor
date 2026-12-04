@@ -1,6 +1,8 @@
 import { formatCurrency, formatDateTime } from '../../lib/format';
 import { paymentLabel } from '../../lib/payments';
 import type { CashSession } from '../../lib/types';
+import { usePagination } from '../../lib/usePagination';
+import { Pagination } from '../ui/Pagination';
 
 function diffClass(diff: number | null): string {
   if (diff == null) return 'text-zinc-500 dark:text-zinc-400';
@@ -9,10 +11,12 @@ function diffClass(diff: number | null): string {
 
 /** Histórico de caixas, com o vendido por forma de pagamento em cada um. */
 export function SessionHistoryList({ sessions }: { sessions: CashSession[] }) {
+  const pg = usePagination(sessions, { initialSize: 10, storageKey: 'espeto.cash.history.pageSize' });
   if (sessions.length === 0) return <p className="text-sm text-zinc-500 dark:text-zinc-400 text-center py-14">Nenhum caixa registrado ainda.</p>;
   return (
+    <div className="space-y-3">
     <ul className="space-y-3">
-      {sessions.map((s) => {
+      {pg.pageItems.map((s) => {
         const diff = s.difference != null ? Number(s.difference) : null;
         return (
           <li key={s.id} className="bg-white dark:bg-zinc-900 rounded-xl border border-zinc-200 dark:border-zinc-800 p-4 shadow-sm">
@@ -45,5 +49,7 @@ export function SessionHistoryList({ sessions }: { sessions: CashSession[] }) {
         );
       })}
     </ul>
+    <Pagination page={pg.page} pageSize={pg.pageSize} total={pg.total} onPage={pg.setPage} onPageSize={pg.setPageSize} sizes={[10, 25, 50]} itemLabel="caixas" />
+    </div>
   );
 }

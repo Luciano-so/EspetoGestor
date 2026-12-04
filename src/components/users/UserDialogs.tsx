@@ -1,15 +1,13 @@
-import { useState, type FormEvent } from 'react';
-import { Loader2 } from 'lucide-react';
-import { Button } from '../ui/Button';
+import { useState } from 'react';
+import { KeyRound, Save, UserPlus } from 'lucide-react';
+import { FormModal } from '../ui/FormModal';
 import { Input, Select } from '../ui/Input';
-import { Modal } from '../ui/Modal';
 import { Switch } from '../ui/Switch';
 import { useAuth } from '../../context/AuthContext';
 import type { AppUser, UserRole } from '../../lib/types';
 import { createAppUser, setUserPassword, updateUser } from '../../services/authService';
 import { USERNAME_RE, suggestUsername } from './userUtils';
 
-const errorBox = 'rounded-lg bg-red-50 border border-red-200 text-red-700 dark:bg-red-500/10 dark:border-red-500/30 dark:text-red-400 px-3 py-2 text-sm';
 
 /** Cadastro e edição de usuário (nome, login, perfil e, no cadastro, e-mail e senha). */
 export function UserFormModal({ user: editing, onSaved, onClose }: { user: AppUser | null; onSaved: (message: string) => void; onClose: () => void }) {
@@ -23,8 +21,7 @@ export function UserFormModal({ user: editing, onSaved, onClose }: { user: AppUs
   const [error, setError] = useState<string | null>(null);
   const set = (patch: Partial<typeof form>) => setForm((f) => ({ ...f, ...patch }));
 
-  async function submit(e: FormEvent) {
-    e.preventDefault();
+  async function submit() {
     setError(null);
     const name = form.name.trim();
     const username = form.username.trim().toLowerCase();
@@ -49,8 +46,8 @@ export function UserFormModal({ user: editing, onSaved, onClose }: { user: AppUs
   }
 
   return (
-    <Modal open onClose={onClose} title={editing ? `Editar ${editing.name}` : 'Novo usuário'}>
-      <form onSubmit={submit} className="space-y-4">
+    <FormModal title={editing ? `Editar ${editing.name}` : 'Novo usuário'} busy={saving} error={error} onSubmit={submit} onClose={onClose}
+      submitLabel={editing ? 'Salvar' : 'Cadastrar'} submitIcon={editing ? <Save size={16} /> : <UserPlus size={16} />}>
         <Input label="Nome *" value={form.name} autoFocus
           onChange={(e) => { const name = e.target.value; set({ name, username: usernameTouched ? form.username : suggestUsername(name) }); }} />
         <Input label="Usuário (login) *" value={form.username} autoComplete="off" hint="Usado para entrar no sistema. Ex.: joao.silva"
@@ -69,13 +66,7 @@ export function UserFormModal({ user: editing, onSaved, onClose }: { user: AppUs
           <option value="operator">Operador — comandas e caixa</option>
         </Select>
         {!editing && <Switch checked={form.active} onChange={(active) => set({ active })} title="Usuário ativo" />}
-        {error && <div role="alert" className={errorBox}>{error}</div>}
-        <div className="flex justify-end gap-2">
-          <Button type="button" variant="outline" onClick={onClose}>Cancelar</Button>
-          <Button type="submit" disabled={saving}>{saving && <Loader2 size={16} className="animate-spin" />} {editing ? 'Salvar' : 'Cadastrar'}</Button>
-        </div>
-      </form>
-    </Modal>
+    </FormModal>
   );
 }
 
@@ -86,8 +77,7 @@ export function PasswordModal({ user, onSaved, onClose }: { user: AppUser; onSav
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  async function submit(e: FormEvent) {
-    e.preventDefault();
+  async function submit() {
     setError(null);
     if (password.length < 6) return setError('A senha deve ter pelo menos 6 caracteres');
     if (password !== confirm) return setError('As senhas não conferem');
@@ -103,16 +93,9 @@ export function PasswordModal({ user, onSaved, onClose }: { user: AppUser; onSav
   }
 
   return (
-    <Modal open onClose={onClose} title={`Alterar senha — ${user.name}`}>
-      <form onSubmit={submit} className="space-y-4">
+    <FormModal title={`Alterar senha — ${user.name}`} busy={saving} error={error} onSubmit={submit} onClose={onClose} submitLabel="Salvar senha" submitIcon={<KeyRound size={16} />}>
         <Input label="Nova senha *" type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} hint="Mínimo de 6 caracteres" autoFocus />
         <Input label="Confirmar nova senha *" type="password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} />
-        {error && <div role="alert" className={errorBox}>{error}</div>}
-        <div className="flex justify-end gap-2">
-          <Button type="button" variant="outline" onClick={onClose}>Cancelar</Button>
-          <Button type="submit" disabled={saving}>{saving && <Loader2 size={16} className="animate-spin" />} Salvar senha</Button>
-        </div>
-      </form>
-    </Modal>
+    </FormModal>
   );
 }

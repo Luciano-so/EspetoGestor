@@ -4,6 +4,7 @@ import {
   Loader2, Search, ScrollText, DoorOpen, Plus, Minus, Pencil, StickyNote, Clock, RotateCcw,
   CheckCircle2, Ban, Wallet, User as UserIcon, ArrowRightLeft, Receipt, ChefHat,
 } from 'lucide-react';
+import { DataTable, type Column } from '../components/ui/DataTable';
 import { Modal } from '../components/ui/Modal';
 import { formatCurrency, formatDateTime, formatTime } from '../lib/format';
 import { listComandaHistory, getComandaLog, comandaLabel, type ComandaHistoryRow, type HistoryStatus } from '../services/comandaService';
@@ -79,6 +80,14 @@ export function ComandaHistoryPage() {
       (c.notes ?? '').toLowerCase().includes(q));
   }, [rows, search]);
 
+  const columns: Column<ComandaHistoryRow>[] = [
+    { key: 'table', header: 'Mesa', className: 'font-semibold whitespace-nowrap', cell: (c) => (<>{comandaLabel(c)}{c.customer_name && <span className="block text-xs font-normal text-zinc-500">{c.customer_name}</span>}</>) },
+    { key: 'open', header: 'Abertura', className: 'whitespace-nowrap', cell: (c) => formatDateTime(c.opened_at) },
+    { key: 'close', header: 'Encerramento', hideBelow: 'md', className: 'whitespace-nowrap', cell: (c) => (c.closed_at ? formatTime(c.closed_at) : '—') },
+    { key: 'items', header: 'Itens', hideBelow: 'sm', className: 'tabular-nums', cell: (c) => (c.comanda_items ?? []).filter((i) => i.prep_status !== 'draft').reduce((s, i) => s + Number(i.quantity), 0) },
+    { key: 'total', header: 'Total', className: 'font-semibold tabular-nums', cell: (c) => formatCurrency(rowTotal(c)) },
+    { key: 'status', header: 'Situação', cell: (c) => { const st = STATUS_LABEL[c.status] ?? STATUS_LABEL.closed; return <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap ${st.cls}`}>{st.label}</span>; } },
+  ];
   const summary = useMemo(() => {
     const closed = visible.filter((c) => c.status === 'closed');
     return {
@@ -152,42 +161,8 @@ export function ComandaHistoryPage() {
         ) : visible.length === 0 ? (
           <p className="text-sm text-zinc-500 text-center py-16">Nenhuma comanda neste período.</p>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="bg-zinc-50 dark:bg-zinc-800/60 text-left text-zinc-500 dark:text-zinc-400">
-                <tr>
-                  <th className="px-4 py-3 font-medium">Mesa</th>
-                  <th className="px-4 py-3 font-medium">Abertura</th>
-                  <th className="px-4 py-3 font-medium hidden md:table-cell">Encerramento</th>
-                  <th className="px-4 py-3 font-medium hidden sm:table-cell">Itens</th>
-                  <th className="px-4 py-3 font-medium">Total</th>
-                  <th className="px-4 py-3 font-medium">Situação</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800 text-zinc-800 dark:text-zinc-200">
-                {visible.map((c) => {
-                  const st = STATUS_LABEL[c.status] ?? STATUS_LABEL.closed;
-                  const qty = (c.comanda_items ?? []).filter((i) => i.prep_status !== 'draft').reduce((s, i) => s + Number(i.quantity), 0);
-                  return (
-                    <tr key={c.id} onClick={() => openDetail(c)}
-                      className="cursor-pointer hover:bg-orange-50 dark:hover:bg-orange-500/5">
-                      <td className="px-4 py-3 font-semibold whitespace-nowrap">
-                        {comandaLabel(c)}
-                        {c.customer_name && <span className="block text-xs font-normal text-zinc-500">{c.customer_name}</span>}
-                      </td>
-                      <td className="px-4 py-3 whitespace-nowrap">{formatDateTime(c.opened_at)}</td>
-                      <td className="px-4 py-3 whitespace-nowrap hidden md:table-cell">{c.closed_at ? formatTime(c.closed_at) : '—'}</td>
-                      <td className="px-4 py-3 hidden sm:table-cell tabular-nums">{qty}</td>
-                      <td className="px-4 py-3 font-semibold tabular-nums">{formatCurrency(rowTotal(c))}</td>
-                      <td className="px-4 py-3">
-                        <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap ${st.cls}`}>{st.label}</span>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+          <DataTable bare columns={columns} rows={visible} rowKey={(c) => c.id} onRowClick={openDetail} empty="Nenhuma comanda neste período."
+            paginate={{ itemLabel: 'comandas', storageKey: 'espeto.history.pageSize', resetKey: `|${to}|${status}|${search}` }} />
         )}
       </div>
 

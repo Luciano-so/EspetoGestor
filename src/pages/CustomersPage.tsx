@@ -1,216 +1,147 @@
-import { useEffect, useState } from 'react';
-import { Loader2, Plus, Search, Star, Phone, Pencil, Trash2, Gift, Cake } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Loader2, Plus, Search, UserPlus } from 'lucide-react';
+import { ConfirmModal } from '../components/ui/ConfirmModal';
 import { Button } from '../components/ui/Button';
-import { Input, Textarea } from '../components/ui/Input';
-import { Modal } from '../components/ui/Modal';
+import { Pagination } from '../components/ui/Pagination';
 import { Toast, type ToastState } from '../components/ui/Toast';
-import { formatPhone } from '../components/customers/CustomerPicker';
-import { formatCurrency, formatDateTime } from '../lib/format';
+import { CustomerCard } from '../components/customers/CustomerCard';
+import { CustomerDetailModal } from '../components/customers/CustomerDetailModal';
+import { CustomerFilters, type CustomerFilter } from '../components/customers/CustomerFilters';
+import { CustomerFormModal } from '../components/customers/CustomerFormModal';
+import { CustomerTable, type CustomerSort } from '../components/customers/CustomerTable';
 import { useAuth } from '../context/AuthContext';
-import { deactivateCustomer, getCustomerHistory, listCustomers, saveCustomer } from '../services/customerService';
 import { useSettings } from '../context/SettingsContext';
-import type { Customer, LoyaltyTransaction } from '../lib/types';
+import type { Customer } from '../lib/types';
+import {
+  customerCounts, deactivateCustomer, getCustomerHistory, queryCustomers, saveCustomer, type CustomerSortKey,
+} from '../services/customerService';
 
 type Hist = Awaited<ReturnType<typeof getCustomerHistory>>;
+const SIZE_KEY = 'espeto.customers.pageSize';
 
+/** Clientes: grade paginada (busca, filtro e ordenação no banco), com ficha, WhatsApp e cadastro. */
 export function CustomersPage() {
   const { isAdmin } = useAuth();
-  const [list, setList] = useState<Customer[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState('');
-  const [toast, setToast] = useState<ToastState | null>(null);
   const { settings } = useSettings();
   const loyalty = settings.loyalty;
-
+  const [rows, setRows] = useState<Customer[]>([]);
+  const [total, setTotal] = useState(0);
+  const [counts, setCounts] = useState({ all: 0, reward: 0, birthday: 0 });
+  const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState('');
+  const [debounced, setDebounced] = useState('');
+  const [filter, setFilter] = useState<CustomerFilter>('all');
+  const [sort, setSort] = useState<CustomerSort>({ key: 'name', ascending: true });
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(() => { try { return Number(localStorage.getItem(SIZE_KEY)) || 25; } catch { return 25; } });
+  const [toast, setToast] = useState<ToastState | null>(null);
   const [editing, setEditing] = useState<Partial<Customer> | null>(null);
   const [saving, setSaving] = useState(false);
   const [detail, setDetail] = useState<Customer | null>(null);
   const [hist, setHist] = useState<Hist | null>(null);
+  const [removing, setRemoving] = useState<Customer | null>(null);
+  const requestId = useRef(0);
+  const fail = (e: unknown, fallback = 'Erro') => setToast({ type: 'error', message: e instanceof Error ? e.message : fallback });
 
-  async function load(s = search) {
+  useEffect(() => { const t = setTimeout(() => { setDebounced(search); setPage(1); }, 300); return () => clearTimeout(t); }, [search]);
+
+  const load = useCallback(async () => {
+    const id = ++requestId.current;
+    setLoading(true);
     try {
-      setList(await listCustomers(s));
-    } catch (e) {
-      setToast({ type: 'error', message: e instanceof Error ? e.message : 'Erro' });
-    } finally {
-      setLoading(false);
-    }
-  }
+      const result = await queryCustomers({ search: debounced, filter, stampsNeeded: loyalty.stamps_needed, sort: sort.key, ascending: sort.ascending, page, pageSize });
+      if (id !== requestId.current) return; // chegou uma consulta mais nova
+      setRows(result.rows);
+      setTotal(result.total);
+    } catch (e) { if (id === requestId.current) fail(e); } finally { if (id === requestId.current) setLoading(false); }
+  }, [debounced, filter, loyalty.stamps_needed, sort, page, pageSize]);
+  useEffect(() => { void load(); }, [load]);
 
-  useEffect(() => {
-    const t = setTimeout(() => load(search), 250);
-    return () => clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [search]);
+  const loadCounts = useCallback(() => { void customerCounts(loyalty.stamps_needed).then(setCounts).catch(() => undefined); }, [loyalty.stamps_needed]);
+  useEffect(() => { loadCounts(); }, [loadCounts]);
+
+  const refresh = () => { void load(); loadCounts(); };
+  const changeSort = (key: CustomerSortKey) => { setSort((s) => ({ key, ascending: s.key === key ? !s.ascending : key !== 'created_at' && key !== 'loyalty_stamps' })); setPage(1); };
+  const changeFilter = (f: CustomerFilter) => { setFilter(f); setPage(1); };
+  const changeSize = (n: number) => { setPageSize(n); setPage(1); try { localStorage.setItem(SIZE_KEY, String(n)); } catch { /* ok */ } };
 
   async function openDetail(c: Customer) {
     setDetail(c);
     setHist(null);
-    try { setHist(await getCustomerHistory(c.id)); } catch (e) { setToast({ type: 'error', message: e instanceof Error ? e.message : 'Erro' }); }
+    try { setHist(await getCustomerHistory(c.id)); } catch (e) { fail(e); }
   }
-
-  async function handleSave() {
-    if (!editing) return;
+  async function handleSave(c: Partial<Customer>) {
     setSaving(true);
     try {
-      await saveCustomer(editing as Customer);
+      await saveCustomer(c as Customer);
       setEditing(null);
-      await load();
+      refresh();
       setToast({ type: 'success', message: 'Cliente salvo' });
-    } catch (e) {
-      setToast({ type: 'error', message: e instanceof Error ? e.message : 'Erro ao salvar' });
-    } finally {
-      setSaving(false);
-    }
+    } catch (e) { fail(e, 'Erro ao salvar'); } finally { setSaving(false); }
   }
-
-  async function handleRemove(c: Customer) {
-    if (!window.confirm(`Desativar ${c.name}? Ele sai da lista, mas o histórico de compras e os selos continuam guardados.`)) return;
+  async function handleRemove() {
+    if (!removing) return;
     try {
-      await deactivateCustomer(c.id);
+      await deactivateCustomer(removing.id);
+      setRemoving(null);
       setDetail(null);
-      await load();
-    } catch (e) {
-      setToast({ type: 'error', message: e instanceof Error ? e.message : 'Erro' });
-    }
+      refresh();
+    } catch (e) { fail(e); }
   }
 
-  const need = loyalty.stamps_needed;
-  const stamps = (n: number) => (
-    <div className="flex flex-wrap gap-1">
-      {Array.from({ length: need }, (_, i) => (
-        <span key={i} className={`h-3.5 w-3.5 rounded-full ${i < Math.min(n, need) ? 'bg-orange-500' : 'bg-zinc-200 dark:bg-zinc-700'}`} />
-      ))}
-    </div>
-  );
-
+  const empty = !loading && rows.length === 0;
   return (
     <div className="space-y-4">
       {toast && <Toast toast={toast} onClose={() => setToast(null)} />}
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="relative flex-1 min-w-[200px]">
-          <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500 dark:text-zinc-400" />
-          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar por nome ou telefone…"
-            className="w-full rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 pl-9 pr-3 py-2 text-sm text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-orange-500" />
+
+      <CustomerFilters value={filter} onChange={changeFilter} counts={counts} loyaltyOn={loyalty.enabled} />
+
+      <div className="flex items-center gap-2">
+        <div className="relative min-w-0 flex-1">
+          <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
+          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar por nome ou telefone…" aria-label="Buscar cliente"
+            className="h-11 w-full rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 pl-9 pr-3 text-sm text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-orange-500" />
         </div>
-        <Button onClick={() => setEditing({ name: '' })}><Plus size={16} /> Novo cliente</Button>
+        <Button size="lg" onClick={() => setEditing({ name: '' })}><Plus size={18} /> <span className="hidden sm:inline">Novo cliente</span><span className="sm:hidden">Novo</span></Button>
       </div>
 
       {loyalty.enabled && (
-        <p className="text-sm text-zinc-500 flex items-center gap-1.5">
-          <Gift size={15} className="text-orange-500" />
-          Fidelidade: cada {loyalty.category.toLowerCase()} comprado vale 1 selo; com {need} selos o cliente ganha 1 {loyalty.category.toLowerCase()}{loyalty.reward_variant ? ` ${loyalty.reward_variant.toLowerCase()}` : ''}.
+        <p className="text-xs text-zinc-500 dark:text-zinc-400">
+          Fidelidade: cada {loyalty.category.toLowerCase()} comprado vale 1 selo. Com {loyalty.stamps_needed} selos o cliente ganha 1{loyalty.reward_variant ? ` (${loyalty.reward_variant.toLowerCase()})` : ''}.
         </p>
       )}
 
-      {loading ? (
-        <div className="flex justify-center py-16 text-zinc-500"><Loader2 className="animate-spin" /></div>
-      ) : list.length === 0 ? (
-        <p className="py-16 text-center text-sm text-zinc-500">Nenhum cliente encontrado.</p>
+      {empty ? (
+        <div className="flex flex-col items-center rounded-2xl border border-dashed border-zinc-300 dark:border-zinc-700 py-14 text-center">
+          <UserPlus size={30} className="mb-2 text-zinc-300 dark:text-zinc-600" />
+          <p className="text-sm text-zinc-500 dark:text-zinc-400">{counts.all === 0 && !debounced ? 'Nenhum cliente cadastrado ainda.' : 'Nenhum cliente encontrado com esse filtro.'}</p>
+          {counts.all === 0 && !debounced && <Button className="mt-3" onClick={() => setEditing({ name: '' })}><Plus size={16} /> Cadastrar o primeiro cliente</Button>}
+        </div>
       ) : (
-        <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
-          {list.map((c) => (
-            <button key={c.id} onClick={() => openDetail(c)}
-              className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4 text-left hover:border-orange-400 transition-colors">
-              <div className="flex items-start gap-2">
-                <div className="flex-1 min-w-0">
-                  <p className="font-semibold text-zinc-900 dark:text-white">{c.name}</p>
-                  {c.phone && <p className="text-xs text-zinc-500 flex items-center gap-1"><Phone size={11} /> {formatPhone(c.phone)}</p>}
-                </div>
-                {loyalty.enabled && (
-                  <span className={`flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-bold ${c.loyalty_stamps >= need ? 'bg-emerald-600 text-white' : 'bg-orange-500/15 text-orange-700 dark:text-orange-300'}`}>
-                    <Star size={11} /> {c.loyalty_stamps}/{need}
-                  </span>
-                )}
+        <div className={`relative space-y-3 transition-opacity ${loading ? 'opacity-60' : ''}`} aria-busy={loading}>
+          {loading && rows.length === 0 && <div className="flex justify-center py-16 text-zinc-500"><Loader2 className="animate-spin" /></div>}
+          {rows.length > 0 && (
+            <>
+              <div className="hidden md:block">
+                <CustomerTable rows={rows} sort={sort} onSort={changeSort} loyaltyOn={loyalty.enabled} stampsNeeded={loyalty.stamps_needed} onOpen={(c) => void openDetail(c)} onEdit={setEditing} />
               </div>
-              {loyalty.enabled && <div className="mt-2">{stamps(c.loyalty_stamps)}</div>}
-            </button>
-          ))}
+              <div className="grid gap-3 sm:grid-cols-2 md:hidden">
+                {rows.map((c) => <CustomerCard key={c.id} customer={c} loyaltyOn={loyalty.enabled} stampsNeeded={loyalty.stamps_needed} onOpen={(x) => void openDetail(x)} />)}
+              </div>
+              <Pagination page={page} pageSize={pageSize} total={total} onPage={setPage} onPageSize={changeSize} itemLabel="clientes" />
+            </>
+          )}
         </div>
       )}
 
-      {/* Detalhe */}
-      <Modal open={!!detail} onClose={() => setDetail(null)} title={detail?.name ?? ''}>
-        {detail && (
-          <div className="space-y-4">
-            <div className="text-sm text-zinc-600 dark:text-zinc-300 space-y-1">
-              {detail.phone && <p className="flex items-center gap-1.5"><Phone size={14} /> {formatPhone(detail.phone)}</p>}
-              {detail.birthday && <p className="flex items-center gap-1.5"><Cake size={14} /> {new Date(detail.birthday + 'T12:00').toLocaleDateString('pt-BR')}</p>}
-              {detail.address && <p>{detail.address}</p>}
-              {detail.notes && <p className="italic">{detail.notes}</p>}
-            </div>
-            {loyalty.enabled && (
-              <div className="rounded-xl border border-zinc-200 dark:border-zinc-700 p-3">
-                <p className="text-sm font-semibold text-zinc-900 dark:text-white mb-2">{detail.loyalty_stamps} selo(s){detail.loyalty_stamps >= need && ' — brinde disponível!'}</p>
-                {stamps(detail.loyalty_stamps)}
-              </div>
-            )}
-            {!hist ? (
-              <div className="flex justify-center py-4"><Loader2 className="animate-spin text-zinc-500 dark:text-zinc-400" /></div>
-            ) : (
-              <>
-                <div>
-                  <p className="text-sm font-semibold text-zinc-900 dark:text-white mb-1">Compras</p>
-                  {hist.comandas.length === 0 ? <p className="text-sm text-zinc-500">Nenhuma ainda.</p> : (
-                    <div className="max-h-40 overflow-y-auto thin-scroll divide-y divide-zinc-100 dark:divide-zinc-800 text-sm">
-                      {hist.comandas.map((c) => {
-                        const sale = Array.isArray(c.sales) ? c.sales[0] : c.sales;
-                        return (
-                          <div key={c.id} className="flex justify-between gap-2 py-1.5">
-                            <span className="text-zinc-600 dark:text-zinc-300">{formatDateTime(c.opened_at)} · {c.label ?? 'Comanda'}</span>
-                            <span className="font-semibold tabular-nums">{sale ? formatCurrency(sale.total) : c.status === 'cancelled' ? 'cancelada' : 'aberta'}</span>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-                {hist.loyalty.length > 0 && (
-                  <div>
-                    <p className="text-sm font-semibold text-zinc-900 dark:text-white mb-1">Selos</p>
-                    <div className="max-h-40 overflow-y-auto thin-scroll divide-y divide-zinc-100 dark:divide-zinc-800 text-sm">
-                      {hist.loyalty.map((t: LoyaltyTransaction) => (
-                        <div key={t.id} className="flex justify-between gap-2 py-1.5">
-                          <span className="text-zinc-600 dark:text-zinc-300">{formatDateTime(t.created_at)} · {t.reason}</span>
-                          <span className={`font-semibold tabular-nums ${t.stamps < 0 ? 'text-red-500' : 'text-emerald-600'}`}>{t.stamps > 0 ? '+' : ''}{t.stamps}</span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </>
-            )}
-            <div className="flex justify-between gap-2">
-              {isAdmin ? (
-                <Button variant="secondary" onClick={() => handleRemove(detail)}><Trash2 size={15} /> Desativar</Button>
-              ) : <span />}
-              <Button onClick={() => { setEditing(detail); setDetail(null); }}><Pencil size={15} /> Editar</Button>
-            </div>
-          </div>
-        )}
-      </Modal>
-
-      {/* Cadastro / edição */}
-      <Modal open={!!editing} onClose={() => !saving && setEditing(null)} title={editing?.id ? 'Editar cliente' : 'Novo cliente'}>
-        {editing && (
-          <div className="space-y-3">
-            <Input label="Nome *" value={editing.name ?? ''} onChange={(e) => setEditing({ ...editing, name: e.target.value })} autoFocus />
-            <Input label="Telefone / WhatsApp" inputMode="tel" value={editing.phone ?? ''} onChange={(e) => setEditing({ ...editing, phone: e.target.value })} placeholder="(65) 99999-9999" />
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <Input label="E-mail" type="email" value={editing.email ?? ''} onChange={(e) => setEditing({ ...editing, email: e.target.value })} />
-              <Input label="Aniversário" type="date" value={editing.birthday ?? ''} onChange={(e) => setEditing({ ...editing, birthday: e.target.value })} />
-            </div>
-            <Textarea label="Endereço (para delivery)" rows={2} value={editing.address ?? ''} onChange={(e) => setEditing({ ...editing, address: e.target.value })} />
-            <Textarea label="Observações" rows={2} value={editing.notes ?? ''} onChange={(e) => setEditing({ ...editing, notes: e.target.value })} />
-            <div className="flex justify-end gap-2">
-              <Button variant="secondary" onClick={() => setEditing(null)} disabled={saving}>Cancelar</Button>
-              <Button onClick={handleSave} disabled={saving || !editing.name?.trim()}>
-                {saving && <Loader2 size={16} className="animate-spin" />} Salvar
-              </Button>
-            </div>
-          </div>
-        )}
-      </Modal>
+      {detail && (
+        <CustomerDetailModal customer={detail} hist={hist} loyaltyOn={loyalty.enabled} stampsNeeded={loyalty.stamps_needed} isAdmin={isAdmin}
+          onEdit={() => { setEditing(detail); setDetail(null); }} onDeactivate={() => setRemoving(detail)} onClose={() => setDetail(null)} />
+      )}
+      {editing && <CustomerFormModal initial={editing} all={rows} saving={saving} onSave={(c) => void handleSave(c)} onClose={() => setEditing(null)} />}
+      <ConfirmModal open={!!removing} title="Desativar cliente" danger confirmLabel="Desativar" onCancel={() => setRemoving(null)} onConfirm={() => void handleRemove()}>
+        Desativar <b>{removing?.name}</b>? Ele sai da lista, mas o histórico de compras e os selos continuam guardados.
+      </ConfirmModal>
     </div>
   );
 }

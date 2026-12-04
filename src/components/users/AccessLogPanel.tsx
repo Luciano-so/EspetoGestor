@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Loader2, LogIn, LogOut, MapPin, ShieldAlert, RefreshCw, Monitor, Smartphone } from 'lucide-react';
 import { formatDateTime } from '../../lib/format';
 import { useIpLocations } from '../../lib/ipLocation';
+import { usePagination } from '../../lib/usePagination';
+import { Pagination } from '../ui/Pagination';
 import { listAccessLogs, ACCESS_EVENT_LABELS, type AccessEvent, type AccessLog } from '../../services/authService';
 import type { AppUser } from '../../lib/types';
 
@@ -61,7 +63,8 @@ export function AccessLogPanel({ users }: { users: AppUser[] }) {
     }
     return m;
   }, [logs]);
-  const locations = useIpLocations(logs.map((l) => l.ip ?? ''));
+  const pg = usePagination(logs, { resetKey: `|${event}|${period}`, storageKey: 'espeto.accesslog.pageSize' });
+  const locations = useIpLocations(pg.pageItems.map((l) => l.ip ?? ''));
   const failed = logs.filter((l) => l.event === 'login_failed').length;
 
   return (
@@ -115,7 +118,7 @@ export function AccessLogPanel({ users }: { users: AppUser[] }) {
           <p className="px-4 py-16 text-center text-sm text-zinc-500">Nenhum acesso registrado no período.</p>
         ) : (
           <ul className="divide-y divide-zinc-100 dark:divide-zinc-800">
-            {logs.map((l) => {
+            {pg.pageItems.map((l) => {
               const ui = EVENT_UI[l.event];
               const Icon = ui.icon;
               const mobile = /celular/.test(l.device ?? '');
@@ -144,6 +147,7 @@ export function AccessLogPanel({ users }: { users: AppUser[] }) {
           </ul>
         )}
       </div>
+      {!loading && !error && logs.length > 0 && <Pagination page={pg.page} pageSize={pg.pageSize} total={pg.total} onPage={pg.setPage} onPageSize={pg.setPageSize} itemLabel="acessos" />}
       <p className="text-xs text-zinc-500">Mostra até 300 registros mais recentes. "Retomou sessão" = app reaberto já conectado (registrado no máximo a cada 30 min).</p>
     </div>
   );
