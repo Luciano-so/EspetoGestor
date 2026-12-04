@@ -131,6 +131,9 @@ export function OrderItemRow({ item, product, canEdit, isAdmin, onRemove, onCour
                 <span className="p-1 text-zinc-400 dark:text-zinc-600" title={lockTitle}><Lock size={14} /></span>
               ) : (
                 <>
+                  <button type="button" onClick={() => void onSaveNote(item.id, item.notes ?? '', item.option_label ?? null, !item.takeaway)}
+                    title={item.takeaway ? 'Tirar de viagem' : 'Marcar como viagem'} aria-label={item.takeaway ? 'Tirar de viagem' : 'Marcar como viagem'} aria-pressed={item.takeaway === true}
+                    className={`${iconBtn} hover:bg-violet-50 dark:hover:bg-violet-500/10 ${item.takeaway ? '!text-violet-600' : 'hover:text-violet-600'}`}><ShoppingBag size={14} /></button>
                   <button type="button" onClick={() => setEditingNote(true)} title="Observação do item" aria-label="Observação do item"
                     className={`${iconBtn} hover:text-orange-500 hover:bg-orange-50 dark:hover:bg-orange-500/10`}><StickyNote size={14} /></button>
                   {canEdit && (
