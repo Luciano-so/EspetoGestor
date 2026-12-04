@@ -43,8 +43,8 @@ jobs:
         if: steps.secrets.outputs.ok == 'true'
         run: |
           supabase migration list --remote
-          supabase db push --remote --include-all
+          supabase db push --remote --include-all --yes
 
       - name: Publicar Edge Functions
         if: steps.secrets.outputs.ok == 'true'
-        run: supabase functions deploy
+        run: supabase functions deploy --yes
