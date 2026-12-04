@@ -5,7 +5,9 @@ import { BoardToolbar, type BoardTab } from '../components/comandas/BoardToolbar
 import { OtherOrdersGrid, TablesGrid } from '../components/comandas/BoardViews';
 import { ComandaDetailModal } from '../components/comandas/ComandaDetailModal';
 import { NewSaleModal, OpenTableModal } from '../components/comandas/OpenComandaModals';
+import { RequestsQueue } from '../components/comandas/RequestsQueue';
 import { useComandaBoard } from '../components/comandas/useComandaBoard';
+import { useServiceRequests } from '../components/comandas/useServiceRequests';
 import { Toast, type ToastState } from '../components/ui/Toast';
 import { useAuth } from '../context/AuthContext';
 import { useSettings } from '../context/SettingsContext';
@@ -27,6 +29,7 @@ export function ComandasPage() {
   );
   const { tables, others, products, loading, allOpen, reload } = board;
 
+  const serviceRequests = useServiceRequests(notify);
   const [tab, setTab] = useState<BoardTab>('tables');
   const [detailId, setDetailId] = useState<string | null>(null);
   const [openTable, setOpenTable] = useState<TableWithState | null>(null);
@@ -63,12 +66,14 @@ export function ComandasPage() {
       <BoardToolbar tab={tab} onTab={setTab} tablesBusy={tables.filter((t) => t.comanda).length} othersCount={others.length} isAdmin={isAdmin}
         addingTable={addingTable} onNewSale={setNewSale} onQrSheet={() => void printQrSheet()} onAddTable={() => void handleAddTable()} />
 
+      {(settings.customer_account.enabled || serviceRequests.requests.length > 0) && <RequestsQueue state={serviceRequests} comandas={allOpen} onOpen={setDetailId} />}
+
       {loading ? (
         <div className="flex items-center justify-center py-20 text-zinc-500 dark:text-zinc-400"><Loader2 className="animate-spin mr-2" size={20} /> Carregando mesas…</div>
       ) : tab === 'others' ? (
         <OtherOrdersGrid orders={others} onSelect={(c) => setDetailId(c.id)} />
       ) : (
-        <TablesGrid tables={tables} onSelect={(t) => (t.comanda ? setDetailId(t.comanda.id) : setOpenTable(t))} />
+        <TablesGrid tables={tables} requests={serviceRequests.byComanda} showCode={settings.customer_account.enabled} onSelect={(t) => (t.comanda ? setDetailId(t.comanda.id) : setOpenTable(t))} />
       )}
 
       {openTable && (
@@ -81,7 +86,7 @@ export function ComandasPage() {
       )}
       {detail && (
         <ComandaDetailModal key={detail.id} comanda={detail} products={products} tables={tables} openComandas={allOpen}
-          onChanged={reload} notify={notify} onClose={() => setDetailId(null)} />
+          requests={serviceRequests} accountEnabled={settings.customer_account.enabled} onChanged={reload} notify={notify} onClose={() => setDetailId(null)} />
       )}
     </div>
   );

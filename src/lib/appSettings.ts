@@ -14,6 +14,8 @@ export interface AppSettings {
   receipt: { header: string; document: string; address: string; phone: string; footer: string; paper_width_mm: 58 | 80; split_by_sector: boolean };
   qr_ordering: { enabled: boolean; max_items: number; max_qty: number; cooldown_seconds: number };
   loyalty: LoyaltyConfig;
+  /** Conta do cliente por código/QR e chamados de atendimento (garçom e conta). */
+  customer_account: { enabled: boolean };
 }
 
 export const DEFAULT_LOYALTY: LoyaltyConfig = { enabled: true, category: 'Espetinho', stamps_needed: 10, reward_variant: 'Avulso' };
@@ -28,6 +30,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   receipt: { header: '', document: '', address: '', phone: '', footer: 'Obrigado pela preferência!', paper_width_mm: 80, split_by_sector: false },
   qr_ordering: { enabled: true, max_items: 30, max_qty: 20, cooldown_seconds: 15 },
   loyalty: DEFAULT_LOYALTY,
+  customer_account: { enabled: false },
 };
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -48,5 +51,6 @@ export function mergeSettings(raw: Record<string, unknown>): AppSettings {
     receipt: obj(raw.receipt, d.receipt),
     qr_ordering: obj(raw.qr_ordering, d.qr_ordering),
     loyalty: obj(raw.loyalty, d.loyalty),
+    customer_account: obj(raw.customer_account, d.customer_account),
   };
 }

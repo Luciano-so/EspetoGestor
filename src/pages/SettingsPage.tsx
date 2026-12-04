@@ -4,6 +4,7 @@ import { AccountSection } from '../components/settings/AccountSection';
 import { ClientErrorsPanel } from '../components/settings/ClientErrorsPanel';
 import { LoyaltySection } from '../components/settings/LoyaltySection';
 import { MenuLinkCard } from '../components/settings/MenuLinkCard';
+import { CustomerAccountSection } from '../components/settings/CustomerAccountSection';
 import { MigrationStatusCard } from '../components/settings/MigrationStatusCard';
 import { PaymentMethodsEditor } from '../components/settings/PaymentMethodsEditor';
 import { QrOrderingSection } from '../components/settings/QrOrderingSection';
@@ -49,6 +50,7 @@ export function SettingsPage() {
         payment: draft.payment,
         receipt: draft.receipt,
         qr_ordering: draft.qr_ordering,
+        customer_account: draft.customer_account,
         loyalty: { ...draft.loyalty, stamps_needed: Math.max(1, Math.round(draft.loyalty.stamps_needed)) },
       });
       notify('success', 'Configurações salvas');
@@ -76,6 +78,7 @@ export function SettingsPage() {
         <PaymentMethodsEditor defaultMethod={draft.payment.default} onDefaultChange={(code) => patch('payment', { default: code })} onError={(m) => notify('error', m)} />
         <ReceiptSection draft={draft} patch={patch} />
         <QrOrderingSection draft={draft} patch={patch} />
+        <CustomerAccountSection draft={draft} patch={patch} />
         <LoyaltySection draft={draft} patch={patch} />
         {isAdmin ? (
           <Button onClick={() => void handleSave()} disabled={saving}>

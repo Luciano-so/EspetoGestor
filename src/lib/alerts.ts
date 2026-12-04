@@ -1,6 +1,6 @@
 /** Alertas sonoros e de vibração das telas de operação (guardados por aparelho). */
 /** Cada esteira tem seu som: churrasqueira (grave, 3 toques), cozinha (agudo, sino), entrega (notas subindo) e cancelamento (alarme). */
-export type AlertKind = 'new_grill' | 'new_kitchen' | 'ready' | 'cancel';
+export type AlertKind = 'new_grill' | 'new_kitchen' | 'ready' | 'cancel' | 'call';
 
 export interface AlertPrefs {
   enabled: boolean;
@@ -58,6 +58,8 @@ const PATTERNS: Record<AlertKind, { tones: Tone[]; vibrate: number[] }> = {
   new_kitchen: { tones: [{ freq: 1568, at: 0, dur: 0.35, type: 'triangle' }, { freq: 2093, at: 0.3, dur: 0.5, type: 'triangle' }], vibrate: [200, 120, 200] },
   // Item pronto: três notas subindo
   ready: { tones: [{ freq: 660, at: 0, dur: 0.14 }, { freq: 880, at: 0.18, dur: 0.14 }, { freq: 1320, at: 0.36, dur: 0.24 }], vibrate: [150, 80, 150, 80, 250] },
+  // Chamado de cliente (garçom/conta): campainha de dois tons, duas vezes
+  call: { tones: [0, 0.7].flatMap((at) => [{ freq: 988, at, dur: 0.3, type: 'sine' as OscillatorType }, { freq: 740, at: at + 0.3, dur: 0.4, type: 'sine' as OscillatorType }]), vibrate: [250, 100, 250, 100, 250] },
   // Cancelamento: grave e insistente
   cancel: { tones: [0, 0.32, 0.64].flatMap((at) => [{ freq: 520, at, dur: 0.14 }, { freq: 380, at: at + 0.15, dur: 0.14 }]), vibrate: [300, 100, 300, 100, 300] },
 };

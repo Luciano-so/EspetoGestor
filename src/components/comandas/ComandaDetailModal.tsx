@@ -9,6 +9,7 @@ import type { Comanda, ComandaItem, Product, TableWithState } from '../../lib/ty
 import { comandaLabel, computeBill, markAwaitingPayment, reopenComanda } from '../../services/comandaService';
 import { CancelComandaModal, LinkCustomerModal, NotesModal, RewardModal, TableActionModal } from './ComandaActionDialogs';
 import { ChargesModal, CourtesyModal, type CourtesyTarget } from './ChargeDialogs';
+import { CustomerAccessCard } from './CustomerAccessCard';
 import { DetailActions } from './DetailActions';
 import { DetailInfoBar } from './DetailInfoBar';
 import { ItemPickerModal } from './ItemPickerModal';
@@ -17,6 +18,7 @@ import { OrderItemRow } from './OrderItemRow';
 import { OrderTabsPanel, type OrderTab } from './OrderTabsPanel';
 import { ProductPicker } from './ProductPicker';
 import { useComandaItems } from './useComandaItems';
+import type { ServiceRequestsState } from './useServiceRequests';
 
 type Notify = (type: 'success' | 'error', message: string) => void;
 
@@ -28,11 +30,13 @@ type Dialog =
 const sum = (list: ComandaItem[]) => list.reduce((acc, i) => acc + Number(i.total), 0);
 
 /** Janela da comanda aberta: produtos, pedidos, conta e ações. Cada janela auxiliar é um componente próprio. */
-export function ComandaDetailModal({ comanda, products, tables, openComandas, onChanged, notify, onClose }: {
+export function ComandaDetailModal({ comanda, products, tables, openComandas, requests, accountEnabled, onChanged, notify, onClose }: {
   comanda: Comanda;
   products: Product[];
   tables: TableWithState[];
   openComandas: Comanda[];
+  requests: ServiceRequestsState;
+  accountEnabled: boolean;
   onChanged: () => Promise<void>;
   notify: Notify;
   onClose: () => void;
@@ -93,6 +97,7 @@ export function ComandaDetailModal({ comanda, products, tables, openComandas, on
         <div className="space-y-4">
           <DetailInfoBar comanda={comanda} isOpen={isOpen} onCustomer={() => setDialog({ kind: 'customer' })}
             onReward={() => setDialog({ kind: 'reward' })} onNotes={() => setDialog({ kind: 'notes' })} />
+          <CustomerAccessCard enabled={accountEnabled} comanda={comanda} requests={requests.byComanda.get(comanda.id) ?? []} busy={requests.busy} onAct={(id, a) => void requests.act(id, a)} />
 
           <div className={`grid gap-4 min-w-0 ${isOpen ? 'md:grid-cols-2' : ''}`}>
             {isOpen && <ProductPicker products={sellable} addingId={itemActions.addingId} onPick={pick} />}

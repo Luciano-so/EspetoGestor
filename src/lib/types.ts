@@ -153,6 +153,8 @@ export interface Comanda {
   origin?: string;
   customers?: { id: string; name: string; phone: string | null; loyalty_stamps: number } | null;
   status: ComandaStatus;
+  /** Código que o cliente usa para ver a conta; some quando a comanda é encerrada. */
+  access_code?: string | null;
   opened_by: string | null;
   closed_by: string | null;
   customer_name: string | null;
