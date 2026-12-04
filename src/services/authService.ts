@@ -14,6 +14,7 @@ export async function signIn(login: string, password: string): Promise<AppUser> 
     { body: { login: login.trim(), password } },
   );
   if (error || !data?.access_token || !data.refresh_token) {
+    void logFailedLogin(login);
     throw new Error(await functionErrorMessage(error, data?.error ?? 'Usuário ou senha inválidos'));
   }
   const { data: sessionData, error: sessionError } = await supabase.auth.setSession({
@@ -25,13 +26,62 @@ export async function signIn(login: string, password: string): Promise<AppUser> 
   const profile = await fetchProfile(sessionData.user.id);
   if (!profile || !profile.active) {
     await supabase.auth.signOut();
+    void logFailedLogin(login);
     throw new Error('Usuário inativo. Contate o administrador.');
   }
+  await logAccess('login');
   return profile;
 }
 
 export async function signOut(): Promise<void> {
+  await logAccess('logout');
   await supabase.auth.signOut();
+}
+
+// ---------- Log de acessos ----------
+export type AccessEvent = 'login' | 'logout' | 'login_failed' | 'session_resumed';
+
+export const ACCESS_EVENT_LABELS: Record<AccessEvent, string> = {
+  login: 'Entrou',
+  logout: 'Saiu',
+  login_failed: 'Falha no login',
+  session_resumed: 'Retomou sessão',
+};
+
+export interface AccessLog {
+  id: string;
+  user_id: string | null;
+  user_name: string | null;
+  login: string | null;
+  event: AccessEvent;
+  ip: string | null;
+  user_agent: string | null;
+  device: string | null;
+  created_at: string;
+}
+
+/** Registra entrada/saída; nunca bloqueia o login se o log falhar. */
+export async function logAccess(event: 'login' | 'logout' | 'session_resumed'): Promise<void> {
+  try {
+    await supabase.rpc('log_access', { p_event: event, p_user_agent: navigator.userAgent });
+  } catch { /* log é auxiliar */ }
+}
+
+async function logFailedLogin(login: string): Promise<void> {
+  try {
+    await supabase.rpc('log_failed_login', { p_login: login, p_user_agent: navigator.userAgent });
+  } catch { /* log é auxiliar */ }
+}
+
+export async function listAccessLogs(filters: { userId?: string; event?: AccessEvent | ''; from?: string; to?: string; limit?: number }): Promise<AccessLog[]> {
+  let q = supabase.from('user_access_logs').select('*').order('created_at', { ascending: false }).limit(filters.limit ?? 300);
+  if (filters.userId) q = q.eq('user_id', filters.userId);
+  if (filters.event) q = q.eq('event', filters.event);
+  if (filters.from) q = q.gte('created_at', filters.from);
+  if (filters.to) q = q.lt('created_at', filters.to);
+  const { data, error } = await q;
+  if (error) throw new Error('Erro ao carregar log de acessos: ' + error.message);
+  return (data ?? []) as AccessLog[];
 }
 
 export async function fetchProfile(userId: string): Promise<AppUser | null> {

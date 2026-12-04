@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import type { AppUser } from '../lib/types';
 import { supabase } from '../lib/supabase';
-import { fetchProfile, signIn as doSignIn, signOut as doSignOut } from '../services/authService';
+import { fetchProfile, logAccess, signIn as doSignIn, signOut as doSignOut } from '../services/authService';
 
 interface AuthContextValue {
   user: AppUser | null;
@@ -24,6 +24,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const profile = await fetchProfile(data.session.user.id);
         setUser(profile && profile.active ? profile : null);
         if (!profile || !profile.active) await supabase.auth.signOut();
+        else void logAccess('session_resumed'); // app reaberto com sessão salva
       }
       setLoading(false);
     });

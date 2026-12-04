@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Plus, Loader2, ShieldCheck, User as UserIcon, Pencil, KeyRound } from 'lucide-react';
+import { Plus, Loader2, ShieldCheck, User as UserIcon, Pencil, KeyRound, Users as UsersIcon, History } from 'lucide-react';
+import { AccessLogPanel } from '../components/users/AccessLogPanel';
 import { Button } from '../components/ui/Button';
 import { Input, Select } from '../components/ui/Input';
 import { Modal } from '../components/ui/Modal';
@@ -36,6 +37,7 @@ export function UsersPage() {
   const { user: currentUser } = useAuth();
   const [users, setUsers] = useState<AppUser[]>([]);
   const [loading, setLoading] = useState(true);
+  const [view, setView] = useState<'users' | 'log'>('users');
   const [modalOpen, setModalOpen] = useState(false);
   const [form, setForm] = useState<FormState>(emptyForm);
   const [saving, setSaving] = useState(false);
@@ -154,12 +156,24 @@ export function UsersPage() {
     <div className="space-y-4">
       {toast && <Toast toast={toast} onClose={() => setToast(null)} />}
 
-      <div className="flex justify-end">
-        <Button onClick={openCreate}>
-          <Plus size={16} /> Novo usuário
-        </Button>
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="flex rounded-lg bg-zinc-200/70 dark:bg-zinc-800 p-1">
+          {([['users', 'Usuários', UsersIcon], ['log', 'Log de acessos', History]] as const).map(([k, label, Icon]) => (
+            <button key={k} type="button" onClick={() => setView(k)}
+              className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium ${view === k ? 'bg-white dark:bg-zinc-900 text-orange-600 shadow-sm' : 'text-zinc-600 dark:text-zinc-300'}`}>
+              <Icon size={15} /> {label}
+            </button>
+          ))}
+        </div>
+        <div className="flex-1" />
+        {view === 'users' && (
+          <Button onClick={openCreate}>
+            <Plus size={16} /> Novo usuário
+          </Button>
+        )}
       </div>
 
+      {view === 'log' ? <AccessLogPanel users={users} /> : (
       <div className="bg-white dark:bg-zinc-900 rounded-xl border border-zinc-200 dark:border-zinc-800 shadow-sm overflow-hidden">
         {loading ? (
           <div className="flex items-center justify-center py-16 text-zinc-500">
@@ -277,6 +291,7 @@ export function UsersPage() {
           </>
         )}
       </div>
+      )}
 
       <Modal open={modalOpen} onClose={() => setModalOpen(false)} title={editing ? `Editar ${editing.name}` : 'Novo usuário'}>
         <form onSubmit={handleSubmit} className="space-y-4">
