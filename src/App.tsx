@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { AppRoutes } from './app/AppRoutes';
 import { navItemFor } from './app/navigation';
+import { StaleCashBanner } from './components/cash/StaleCashBanner';
+import { useOpenCashStatus } from './components/cash/useOpenCashStatus';
 import { Header } from './components/layout/Header';
 import { Sidebar } from './components/layout/Sidebar';
 import { AuthProvider, useAuth } from './context/AuthContext';
@@ -14,6 +16,7 @@ function Shell() {
   const { settings } = useSettings();
   const { pathname } = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
+  const { session: openCash, stale: cashStale } = useOpenCashStatus(!!user);
   const name = settings.establishment_name;
 
   if (loading) {
@@ -26,7 +29,8 @@ function Shell() {
       <div className="flex">
         <Sidebar open={menuOpen} onClose={() => setMenuOpen(false)} onSignOut={signOut} />
         <div className="flex-1 min-w-0 flex flex-col">
-          <Header onMenuClick={() => setMenuOpen(true)} title={navItemFor(pathname)?.title ?? BRAND_NAME} />
+          <Header onMenuClick={() => setMenuOpen(true)} title={navItemFor(pathname)?.title ?? BRAND_NAME} openCash={openCash} />
+          {openCash && cashStale && pathname !== '/caixa' && <StaleCashBanner session={openCash} />}
           <main id="conteudo" className="flex-1 p-4 sm:p-6 print:p-0">
             <AppRoutes />
           </main>

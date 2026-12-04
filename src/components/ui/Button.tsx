@@ -10,6 +10,8 @@ interface ButtonProps {
   className?: string;
   title?: string;
   ariaLabel?: string;
+  /** Para botões liga/desliga: informa o estado a leitores de tela. */
+  pressed?: boolean;
 }
 
 const variants: Record<NonNullable<ButtonProps['variant']>, string> = {
@@ -29,7 +31,7 @@ const sizes: Record<NonNullable<ButtonProps['size']>, string> = {
 };
 
 export function Button({
-  children, onClick, type = 'button', variant = 'primary', size = 'md', disabled, className = '', title, ariaLabel,
+  children, onClick, type = 'button', variant = 'primary', size = 'md', disabled, className = '', title, ariaLabel, pressed,
 }: ButtonProps) {
   return (
     <button
@@ -38,6 +40,7 @@ export function Button({
       disabled={disabled}
       title={title}
       aria-label={ariaLabel}
+      aria-pressed={pressed}
       className={`inline-flex items-center justify-center gap-2 rounded-lg font-medium whitespace-nowrap select-none transition
         focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-zinc-900
         active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100

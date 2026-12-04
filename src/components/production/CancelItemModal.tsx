@@ -34,7 +34,7 @@ export function CancelItemModal({ target, sector, onClose, onDone }: {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (target) { setQty(target.max === 1 ? 1 : 1); setReason(''); setOther(''); setError(null); }
+    if (target) { setQty(1); setReason(''); setOther(''); setError(null); }
   }, [target]);
 
   if (!target) return null;
@@ -106,10 +106,10 @@ export function CancelItemModal({ target, sector, onClose, onDone }: {
         {error && <p className="rounded-lg bg-red-50 dark:bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-300">{error}</p>}
 
         <div className="flex justify-end gap-2">
-          <Button variant="secondary" onClick={onClose} disabled={saving}>Voltar</Button>
+          <Button variant="outline" onClick={onClose} disabled={saving}>Não cancelar</Button>
           <Button variant="danger" onClick={confirm} disabled={saving || !finalReason}>
             {saving ? <Loader2 size={16} className="animate-spin" /> : <Ban size={16} />}
-            Cancelar {qty} {qty === 1 ? 'unidade' : 'unidades'}
+            Confirmar cancelamento de {qty} {qty === 1 ? 'unidade' : 'unidades'}
           </Button>
         </div>
       </div>

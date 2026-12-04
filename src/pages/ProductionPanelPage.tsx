@@ -3,7 +3,10 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Flame, ChefHat, Loader2, Play, Check, Undo2, StickyNote, Clock, AlertTriangle, Truck, Ban, Timer, XCircle } from 'lucide-react';
 import { CancelItemModal, type CancelTarget } from '../components/production/CancelItemModal';
 import { formatTime } from '../lib/format';
+import { Button } from '../components/ui/Button';
+import { SoundToggle } from '../components/ui/SoundToggle';
 import { Toast, type ToastState } from '../components/ui/Toast';
+import { useNewItemAlert, useRepeatingAlert } from '../lib/useAlerts';
 import {
   listStageBoard, setStageStatus, ackProductionAlert, subscribeProduction, type StageOrder, type ProductionAlert,
 } from '../services/prepService';
@@ -91,6 +94,10 @@ export function ProductionPanelPage({ sector }: { sector: StageSector }) {
     return map;
   }, [stages]);
 
+  // Som: pedido novo na fila e, enquanto houver aviso de parada sem confirmar, alarme que se repete
+  useNewItemAlert(columns.pending.map((s) => s.id), !loading, sector === 'grill' ? 'new_grill' : 'new_kitchen');
+  useRepeatingAlert(!loading && alerts.length > 0, 'cancel', 6000);
+
   const SectorIcon = sector === 'grill' ? Flame : ChefHat;
   // Atrasado: em preparo acima do tempo estimado; ou, sem estimativa/aguardando, pela espera desde o lançamento
   const isLate = (s: StageOrder) => {
@@ -112,7 +119,7 @@ export function ProductionPanelPage({ sector }: { sector: StageSector }) {
         </h2>
         <LiveBadge live={live} />
         {avgMin !== null && (
-          <span className="flex items-center gap-1 text-xs text-zinc-500" title="Média do tempo de preparo das etapas finalizadas que ainda aparecem no painel">
+          <span className="flex items-center gap-1 text-xs text-zinc-500 dark:text-zinc-400" title="Média do tempo de preparo das etapas finalizadas que ainda aparecem no painel">
             <Timer size={13} /> média {avgMin} min
           </span>
         )}
@@ -121,11 +128,12 @@ export function ProductionPanelPage({ sector }: { sector: StageSector }) {
             <AlertTriangle size={14} /> {lateCount} atrasado{lateCount > 1 ? 's' : ''}
           </span>
         )}
+        <div className="ml-auto"><SoundToggle testKind={sector === 'grill' ? 'new_grill' : 'new_kitchen'} /></div>
       </div>
 
       {/* Avisos: comanda cancelada ou item removido que já estava em preparo — ficam até alguém confirmar */}
       {alerts.length > 0 && (
-        <section className="rounded-2xl border-2 border-red-500 bg-red-50 dark:bg-red-500/10 p-3 space-y-2 animate-[pulse_2s_ease-in-out_3]">
+        <section className="rounded-2xl border-2 border-red-500 bg-red-50 dark:bg-red-500/10 p-3 space-y-2 animate-pulse">
           <h3 className="flex items-center gap-2 text-sm font-bold uppercase tracking-wide text-red-700 dark:text-red-400">
             <Ban size={16} /> Pare o preparo destes itens
           </h3>
@@ -145,10 +153,9 @@ export function ProductionPanelPage({ sector }: { sector: StageSector }) {
                 {a.created_by_name && <> · por {a.created_by_name}</>}
                 {a.reason && <> · motivo: <span className="font-medium text-zinc-700 dark:text-zinc-300">{a.reason}</span></>}
               </span>
-              <button type="button" disabled={busy.has(a.id)} onClick={() => acknowledge(a)}
-                className="ml-auto flex items-center gap-1.5 rounded-lg bg-red-600 hover:bg-red-700 px-3 py-1.5 text-sm font-bold text-white disabled:opacity-50">
-                {busy.has(a.id) ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />} Ciente
-              </button>
+              <Button variant="danger" size="lg" className="ml-auto" disabled={busy.has(a.id)} onClick={() => acknowledge(a)}>
+                {busy.has(a.id) ? <Loader2 size={16} className="animate-spin" /> : <Check size={16} />} Entendi, parei
+              </Button>
             </div>
           ))}
         </section>
@@ -228,7 +235,7 @@ function StageCard({ stage, sector, now, busy, onMove, onCancel }: {
         {other && (
           <span className={`rounded-full px-1.5 py-px text-[10px] font-semibold whitespace-nowrap ${STAGE_CHIP[other.status]}`}
             title={`${STAGE_SECTOR_LABELS[other.sector]}: ${STAGE_STATUS_LABELS[other.status]}`}>
-            {other.sector === 'kitchen' ? 'Coz' : 'Churr'}: {STAGE_STATUS_LABELS[other.status]}
+            {other.sector === 'kitchen' ? 'Cozinha' : 'Churrasqueira'}: {STAGE_STATUS_LABELS[other.status]}
           </span>
         )}
         <span className={`ml-auto flex items-center gap-1 text-xs font-bold tabular-nums whitespace-nowrap ${tone.text}`}
@@ -281,45 +288,33 @@ function StageCard({ stage, sector, now, busy, onMove, onCancel }: {
         </p>
       )}
 
-      <div className="mt-1.5 flex items-center gap-1.5">
-        {stage.status === 'done' ? (
-          <>
-            <span className={`flex-1 flex items-center gap-1 text-xs font-semibold ${item.prep_status === 'ready' ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}`}>
-              {item.prep_status === 'ready'
-                ? <><Truck size={13} /> Liberado para entrega</>
-                : <><Clock size={13} /> Aguardando {other ? STAGE_SECTOR_LABELS[other.sector].toLowerCase() : 'outra etapa'}</>}
-            </span>
-            <button type="button" disabled={busy} onClick={() => onMove(stage, 'in_progress')} title="Desfazer (voltar para Em preparo)"
-              className="rounded-md border border-zinc-300 dark:border-zinc-700 p-1 text-zinc-500 hover:text-zinc-800 dark:hover:text-white disabled:opacity-40">
-              <Undo2 size={14} />
-            </button>
-          </>
-        ) : (
-          <>
-            <button type="button" disabled={busy} onClick={() => onCancel(stage)} title="Cancelar item (todo ou parte)"
-              className="rounded-md border border-red-200 dark:border-red-500/40 p-1.5 text-red-500 hover:bg-red-50 dark:hover:bg-red-500/10 disabled:opacity-40">
-              <XCircle size={14} />
-            </button>
-            {stage.status === 'in_progress' && (
-              <button type="button" disabled={busy} onClick={() => onMove(stage, 'pending')} title="Voltar para Aguardando"
-                className="rounded-md border border-zinc-300 dark:border-zinc-700 p-1.5 text-zinc-500 hover:text-zinc-800 dark:hover:text-white disabled:opacity-40">
-                <Undo2 size={14} />
-              </button>
-            )}
-            {stage.status === 'pending' ? (
-              <button type="button" disabled={busy} onClick={() => onMove(stage, 'in_progress')}
-                className="flex flex-1 items-center justify-center gap-1.5 rounded-md bg-sky-600 hover:bg-sky-700 py-1.5 text-sm font-bold text-white disabled:opacity-50">
-                {busy ? <Loader2 size={14} className="animate-spin" /> : <Play size={14} />} Iniciar
-              </button>
-            ) : (
-              <button type="button" disabled={busy} onClick={() => onMove(stage, 'done')}
-                className="flex flex-1 items-center justify-center gap-1.5 rounded-md bg-emerald-600 hover:bg-emerald-700 py-1.5 text-sm font-bold text-white disabled:opacity-50">
-                {busy ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />} Finalizar
-              </button>
-            )}
-          </>
-        )}
-      </div>
-    </article>
+      {stage.status === 'done' ? (
+        <div className="mt-2 flex items-center gap-2">
+          <span className={`flex-1 flex items-center gap-1 text-xs font-semibold ${item.prep_status === 'ready' ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}`}>
+            {item.prep_status === 'ready'
+              ? <><Truck size={13} /> Liberado para entrega</>
+              : <><Clock size={13} /> Aguardando {other ? STAGE_SECTOR_LABELS[other.sector].toLowerCase() : 'outra etapa'}</>}
+          </span>
+          <Button variant="outline" disabled={busy} onClick={() => onMove(stage, 'in_progress')} title="Voltar para Em preparo"><Undo2 size={16} /> Desfazer</Button>
+        </div>
+      ) : (
+        <div className="mt-2 space-y-2">
+          {stage.status === 'pending' ? (
+            <Button variant="primary" size="lg" className="w-full" disabled={busy} onClick={() => onMove(stage, 'in_progress')}>
+              {busy ? <Loader2 size={18} className="animate-spin" /> : <Play size={18} />} Iniciar
+            </Button>
+          ) : (
+            <Button variant="success" size="lg" className="w-full" disabled={busy} onClick={() => onMove(stage, 'done')}>
+              {busy ? <Loader2 size={18} className="animate-spin" /> : <Check size={18} />} Finalizar
+            </Button>
+          )}
+          <div className="flex items-center justify-between gap-2">
+            {stage.status === 'in_progress'
+              ? <Button variant="outline" disabled={busy} onClick={() => onMove(stage, 'pending')} title="Voltar para Aguardando"><Undo2 size={16} /> Voltar à fila</Button>
+              : <span />}
+            <Button variant="danger-ghost" disabled={busy} onClick={() => onCancel(stage)} title="Cancelar item (todo ou parte)"><XCircle size={16} /> Cancelar item</Button>
+          </div>
+        </div>
+      )}    </article>
   );
 }

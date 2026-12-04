@@ -110,6 +110,12 @@ export async function deliverItem(itemId: string, quantity?: number): Promise<vo
   if (error) throw new Error(error.message);
 }
 
+/** Desfaz a última entrega do item (até 3 minutos, por quem entregou ou administrador). */
+export async function undoDelivery(itemId: string): Promise<void> {
+  const { error } = await supabase.rpc('undo_item_delivery', { p_item_id: itemId });
+  if (error) throw new Error(error.message);
+}
+
 export type CancelSector = StageSector | 'delivery' | null;
 
 /** Cancela parte (ou todo) de um item: a quantidade ativa diminui e o cancelamento fica registrado. */

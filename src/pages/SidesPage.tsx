@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Check, Loader2, Pencil, Plus, Salad, Trash2, X } from 'lucide-react';
 import { Button } from '../components/ui/Button';
+import { ConfirmModal } from '../components/ui/ConfirmModal';
 import { Toast, type ToastState } from '../components/ui/Toast';
 import { listProducts } from '../services/productService';
 import { createSide, listSides, removeSide, updateSide } from '../services/sidesService';
@@ -19,6 +20,7 @@ export function SidesPage() {
   const [saving, setSaving] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
   const [editName, setEditName] = useState('');
+  const [removing, setRemoving] = useState<Side | null>(null);
 
   async function load() {
     try {
@@ -67,8 +69,8 @@ export function SidesPage() {
 
   return (
     <div className="space-y-4 max-w-3xl">
-      <p className="text-sm text-zinc-500">
-        Cadastre cada acompanhamento uma vez e use nas variações (aba Variações).
+      <p className="text-sm text-zinc-500 dark:text-zinc-400">
+        Cadastre cada acompanhamento uma vez e use nos pacotes (aba Pacotes).
         Marcar como <b>indisponível</b> aqui vale na hora para todos os produtos.
       </p>
 
@@ -119,14 +121,12 @@ export function SidesPage() {
                     {stockProducts.map((p) => <option key={p.id} value={p.id}>Estoque: {p.name}</option>)}
                   </select>
                   {noStock && <span className="rounded-full bg-red-100 dark:bg-red-500/15 px-2 py-0.5 text-[11px] font-semibold text-red-700 dark:text-red-300">sem estoque</span>}
-                  <button type="button" onClick={() => void run(() => updateSide(s.id, { available: !s.available }), s.available ? `${s.name} marcado como indisponível` : `${s.name} disponível`)}
-                    className={`rounded-full px-3 py-1 text-xs font-semibold ${s.available ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300' : 'bg-red-100 text-red-700 dark:bg-red-500/15 dark:text-red-300'}`}
-                    title="Clique para alternar">
+                  <Button variant={s.available ? 'success' : 'danger'} onClick={() => void run(() => updateSide(s.id, { available: !s.available }), s.available ? ` marcado como indisponível` : ` disponível`)}
+                    title="Toque para alternar" pressed={s.available}>
                     {s.available ? 'Disponível' : 'Indisponível'}
-                  </button>
-                  <button type="button" onClick={() => { setEditId(s.id); setEditName(s.name); }} className="p-1.5 text-zinc-500 dark:text-zinc-400 hover:text-orange-600" aria-label={`Renomear ${s.name}`}><Pencil size={15} /></button>
-                  <button type="button" onClick={() => { if (confirm(`Remover "${s.name}"? Ele será desvinculado de ${used.length} produto(s). Pedidos já lançados não mudam.`)) void run(() => removeSide(s.id), 'Acompanhamento removido'); }}
-                    className="p-1.5 text-zinc-500 dark:text-zinc-400 hover:text-red-600" aria-label={`Remover ${s.name}`}><Trash2 size={15} /></button>
+                  </Button>
+                  <Button variant="ghost" ariaLabel={`Renomear ${s.name}`} onClick={() => { setEditId(s.id); setEditName(s.name); }}><Pencil size={16} /></Button>
+                  <Button variant="danger-ghost" ariaLabel={`Remover ${s.name}`} onClick={() => setRemoving(s)}><Trash2 size={16} /></Button>
                 </li>
               );
             })}
@@ -134,6 +134,12 @@ export function SidesPage() {
         )}
       </div>
       {toast && <Toast toast={toast} onClose={() => setToast(null)} />}
+      <ConfirmModal open={!!removing} title="Remover acompanhamento" danger confirmLabel="Remover" onCancel={() => setRemoving(null)}
+        onConfirm={() => { const s = removing; setRemoving(null); if (s) void run(() => removeSide(s.id), 'Acompanhamento removido'); }}>
+        Remover <b>{removing?.name}</b>?
+        {removing && (usage.get(removing.id) ?? []).length > 0 && <> Ele será desvinculado de: {(usage.get(removing.id) ?? []).join(', ')}.</>}
+        {' '}Pedidos já lançados não mudam.
+      </ConfirmModal>
     </div>
   );
 }

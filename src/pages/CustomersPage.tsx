@@ -65,7 +65,7 @@ export function CustomersPage() {
   }
 
   async function handleRemove(c: Customer) {
-    if (!window.confirm(`Remover ${c.name} da lista de clientes? O histórico de vendas continua guardado.`)) return;
+    if (!window.confirm(`Desativar ${c.name}? Ele sai da lista, mas o histórico de compras e os selos continuam guardados.`)) return;
     try {
       await deactivateCustomer(c.id);
       setDetail(null);
@@ -182,7 +182,7 @@ export function CustomersPage() {
             )}
             <div className="flex justify-between gap-2">
               {isAdmin ? (
-                <Button variant="secondary" onClick={() => handleRemove(detail)}><Trash2 size={15} /> Remover</Button>
+                <Button variant="secondary" onClick={() => handleRemove(detail)}><Trash2 size={15} /> Desativar</Button>
               ) : <span />}
               <Button onClick={() => { setEditing(detail); setDetail(null); }}><Pencil size={15} /> Editar</Button>
             </div>
